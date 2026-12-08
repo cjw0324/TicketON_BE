@@ -25,10 +25,13 @@ import org.codeNbug.mainserver.domain.seat.repository.SeatLayoutRepository;
 import org.codeNbug.mainserver.domain.seat.service.SeatService;
 import org.codenbug.user.domain.user.entity.User;
 import org.codenbug.user.domain.user.repository.UserRepository;
+import org.springframework.data.redis.core.StringRedisTemplate;
+import org.springframework.test.util.ReflectionTestUtils;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.InjectMocks;
+import org.mockito.Answers;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
@@ -49,6 +52,10 @@ class EventRegisterServiceTest {
 
 	@Mock
 	private ManagerEventRepository managerEventRepository;
+
+	// 등록 시 ENTRY_QUEUE_COUNT 초기화 호출(opsForHash().put)만 통과시키면 된다
+	@Mock(answer = Answers.RETURNS_DEEP_STUBS)
+	private StringRedisTemplate redisTemplate;
 
 	@InjectMocks
 	private EventRegisterService eventRegisterService;
@@ -89,6 +96,8 @@ class EventRegisterServiceTest {
 			null
 		);
 
+		// 저장된 엔티티처럼 id를 채운다 (서비스가 eventId로 Redis 슬롯을 초기화함)
+		ReflectionTestUtils.setField(event, "eventId", 1L);
 		SeatLayout seatLayout = new SeatLayout(1L, "{}", event);
 
 		// when mocking
