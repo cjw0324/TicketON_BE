@@ -1,0 +1,9 @@
+# 로컬 개발용 Prometheus 설정 (docker-compose). k8s는 k8s/prometheus.yaml
+global:
+  scrape_interval: 5s          # 대기열 승격 판단의 지연 = 최대 이 주기
+scrape_configs:
+  - job_name: main-server      # message-dispatcher의 PromQL이 job="main-server"로 필터링
+    metrics_path: /actuator/prometheus
+    static_configs:
+      # 컨테이너에서 호스트(로컬로 띄운 main-server)로 접근
+      - targets: ["host.docker.internal:9000"]

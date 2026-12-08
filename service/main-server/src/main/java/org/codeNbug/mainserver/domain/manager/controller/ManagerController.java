@@ -17,6 +17,9 @@ import org.codeNbug.mainserver.domain.purchase.service.PurchaseService;
 import org.codeNbug.mainserver.global.dto.RsData;
 import org.codeNbug.mainserver.global.util.SecurityUtil;
 import org.codenbug.user.domain.user.constant.UserRole;
+import org.codenbug.user.domain.user.entity.User;
+import org.codenbug.user.domain.user.repository.UserRepository;
+import org.codenbug.user.security.exception.AuthenticationFailedException;
 import org.codenbug.user.security.annotation.RoleRequired;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -40,6 +43,12 @@ public class ManagerController {
 	private final ManagerEventSearchService eventSearchService;
 	private final ManagerPurchasesService managerPurchasesService;
 	private final PurchaseService purchaseService;
+	private final UserRepository userRepository;
+
+	private User currentUser() {
+		return userRepository.findById(SecurityUtil.getCurrentUserId())
+			.orElseThrow(() -> new AuthenticationFailedException("사용자를 찾을 수 없습니다. 다시 로그인해 주세요."));
+	}
 
 	/**
 	 * 이벤트 등록 API
@@ -100,7 +109,7 @@ public class ManagerController {
 	@RoleRequired({UserRole.MANAGER})
 	@GetMapping("/me")
 	public ResponseEntity<RsData<List<ManagerEventListResponse>>> searchManagerEventList() {
-		List<ManagerEventListResponse> response = eventSearchService.searchEventList(SecurityUtil.getCurrentUser());
+		List<ManagerEventListResponse> response = eventSearchService.searchEventList(currentUser());
 		return ResponseEntity.ok(new RsData<>(
 			"200",
 			"매니저 이벤트 목록 조회 성공",
@@ -114,7 +123,7 @@ public class ManagerController {
 		@PathVariable Long eventId
 	) {
 		List<EventPurchaseResponse> response = managerPurchasesService.getEventPurchaseList(eventId,
-			SecurityUtil.getCurrentUser());
+			currentUser());
 		return ResponseEntity.ok(new RsData<>(
 			"200",
 			"구매 내역 조회 성공",
@@ -128,7 +137,7 @@ public class ManagerController {
 			@PathVariable Long eventId,
 			@RequestBody ManagerRefundRequest request
 	) {
-		List<ManagerRefundResponse> responses = purchaseService.managerCancelPayment(request, eventId, SecurityUtil.getCurrentUser());
+		List<ManagerRefundResponse> responses = purchaseService.managerCancelPayment(request, eventId, currentUser());
 		return ResponseEntity.ok(new RsData<>(
 				"200",
 				"매니저 환불 성공",

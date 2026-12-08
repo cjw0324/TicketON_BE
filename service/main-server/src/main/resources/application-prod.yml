@@ -4,7 +4,7 @@ spring:
       port: 6379
       host: env-redis-1
   datasource:
-    url: jdbc:mysql://env-mysql-1:3306/ticketone
+    url: jdbc:postgresql://env-postgres-1:5432/ticketone
     hikari:
       maximum-pool-size: 100      # (CPU 코어 × 2) 내에서 시작
       minimum-idle: 10
@@ -13,6 +13,11 @@ spring:
   jpa:
     hibernate:
       ddl-auto: validate
+storage:
+  local:
+    dir: ${STORAGE_LOCAL_DIR:/app/uploads}
+    public-base-url: ${STORAGE_PUBLIC_BASE_URL}
+
 # Cookie Configuration for Production
 cookie:
   domain: ticketone.site  # 실제 프로덕션 도메인
@@ -32,16 +37,5 @@ cors:
     - https://login.aleph.kr
     - http://login.aleph.kr
 
-sns:
-  google:
-    url: https://accounts.google.com/o/oauth2/v2/auth # 고정값
-    callback:
-      url: https://code-bug.vercel.app/auth/google/callback # 유저 설정에 따라 변경 가능 (Redirect URI)
-    token:
-      url: https://oauth2.googleapis.com/token # 고정값
-  kakao:
-    url: https://kauth.kakao.com/oauth/authorize # 고정값
-    callback:
-      url: https://code-bug.vercel.app/auth/kakao/callback # 유저 설정에 따라 변경 가능 (Redirect URI)
-    token:
-      url: https://kauth.kakao.com/oauth/token # 고정값
+app:
+  frontend-url: ${FRONTEND_URL}

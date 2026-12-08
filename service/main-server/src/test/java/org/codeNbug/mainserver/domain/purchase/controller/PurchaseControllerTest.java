@@ -20,7 +20,7 @@ import org.codeNbug.mainserver.domain.seat.service.RedisKeyScanner;
 import org.codeNbug.mainserver.global.Redis.entry.EntryTokenValidator;
 import org.codeNbug.mainserver.global.exception.globalException.BadRequestException;
 import org.codenbug.user.domain.user.entity.User;
-import org.codenbug.user.security.service.CustomUserDetails;
+import org.codenbug.user.security.principal.AuthUser;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -102,7 +102,7 @@ class PurchaseControllerTest {
 		User user = User.builder()
 			.userId(1L)
 			.email("test@codenbug.org")
-			.password("encodedPw")
+			.googleSub("test-" + java.util.UUID.randomUUID())
 			.name("테스트유저")
 			.sex("M")
 			.phoneNum("01012345678")
@@ -111,10 +111,10 @@ class PurchaseControllerTest {
 			.age(25)
 			.build();
 
-		CustomUserDetails userDetails = new CustomUserDetails(user);
+		AuthUser userDetails = new AuthUser(user.getUserId(), user.getRole());
 
 		Authentication auth = new UsernamePasswordAuthenticationToken(
-			userDetails, null, userDetails.getAuthorities()
+			userDetails, null, java.util.List.of(new org.springframework.security.core.authority.SimpleGrantedAuthority(userDetails.role()))
 		);
 
 		SecurityContextHolder.getContext().setAuthentication(auth);

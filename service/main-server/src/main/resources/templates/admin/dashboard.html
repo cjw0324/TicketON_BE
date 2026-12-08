@@ -10,7 +10,6 @@
     <div class="content">
         <div class="dashboard-header d-flex justify-content-between align-items-center">
             <h4 class="mb-0">대시보드</h4>
-            <span class="text-muted" th:text="${welcomeMessage}">환영합니다, 관리자님!</span>
         </div>
 
         <div class="row">
@@ -18,12 +17,9 @@
             <div class="col-md-4">
                 <a href="/admin/users" class="text-decoration-none">
                     <div class="card">
-                        <div class="card-body text-center">
-                            <div class="card-icon mx-auto">
-                                <i class="bi bi-people"></i>
-                            </div>
-                            <h5 class="card-title">총 사용자</h5>
-                            <h2 class="mb-0" th:text="${stats != null ? stats.totalUsers : 0}">0</h2>
+                        <div class="card-body p-4">
+                            <h5 class="card-title text-muted fs-6 fw-normal mb-2">총 사용자</h5>
+                            <h2 class="mb-0 fw-semibold" th:text="${stats != null ? stats.totalUsers : 0}">0</h2>
                         </div>
                     </div>
                 </a>
@@ -31,12 +27,9 @@
             <div class="col-md-4">
                 <a href="/admin/tickets" class="text-decoration-none">
                     <div class="card">
-                        <div class="card-body text-center">
-                            <div class="card-icon mx-auto">
-                                <i class="bi bi-ticket-perforated"></i>
-                            </div>
-                            <h5 class="card-title">총 티켓</h5>
-                            <h2 class="mb-0" th:text="${stats != null ? stats.soldTickets : 0}">0</h2>
+                        <div class="card-body p-4">
+                            <h5 class="card-title text-muted fs-6 fw-normal mb-2">총 티켓</h5>
+                            <h2 class="mb-0 fw-semibold" th:text="${stats != null ? stats.soldTickets : 0}">0</h2>
                         </div>
                     </div>
                 </a>
@@ -44,12 +37,9 @@
             <div class="col-md-4">
                 <a href="/admin/events" class="text-decoration-none">
                     <div class="card">
-                        <div class="card-body text-center">
-                            <div class="card-icon mx-auto">
-                                <i class="bi bi-calendar-event"></i>
-                            </div>
-                            <h5 class="card-title">총 이벤트</h5>
-                            <h2 class="mb-0" th:text="${stats != null ? stats.totalEvents : 0}">0</h2>
+                        <div class="card-body p-4">
+                            <h5 class="card-title text-muted fs-6 fw-normal mb-2">총 이벤트</h5>
+                            <h2 class="mb-0 fw-semibold" th:text="${stats != null ? stats.totalEvents : 0}">0</h2>
                         </div>
                     </div>
                 </a>

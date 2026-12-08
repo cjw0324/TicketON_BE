@@ -37,7 +37,7 @@ import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.ActiveProfiles;
-import org.testcontainers.containers.MySQLContainer;
+import org.testcontainers.containers.PostgreSQLContainer;
 import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
 
@@ -51,8 +51,8 @@ class QueryDslCommonEventRepositoryTest {
 
 	@Container
 	@ServiceConnection
-	static MySQLContainer<?> mysql =
-		new MySQLContainer<>("mysql:8.0.34")
+	static PostgreSQLContainer<?> postgres =
+		new PostgreSQLContainer<>("postgres:16-alpine")
 			.withDatabaseName("ticketoneTest")
 			.withUsername("test")
 			.withPassword("test");

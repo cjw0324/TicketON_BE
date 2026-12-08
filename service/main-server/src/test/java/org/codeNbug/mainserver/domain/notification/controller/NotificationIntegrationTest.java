@@ -1,5 +1,6 @@
 package org.codeNbug.mainserver.domain.notification.controller;
 
+import org.codenbug.user.security.principal.AuthUser;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 
@@ -17,8 +18,7 @@ import org.codeNbug.mainserver.util.BaseTestUtil;
 import org.codenbug.user.domain.user.constant.UserRole;
 import org.codenbug.user.domain.user.entity.User;
 import org.codenbug.user.domain.user.repository.UserRepository;
-import org.codenbug.user.redis.service.TokenService;
-import org.codenbug.user.security.service.CustomUserDetailsService;
+import org.codenbug.common.util.JwtConfig;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
@@ -34,13 +34,13 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.context.SecurityContextHolder;
-import org.springframework.security.core.userdetails.UserDetails;
-import org.springframework.security.crypto.password.PasswordEncoder;
+
+
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.ResultActions;
 import org.springframework.transaction.annotation.Transactional;
-import org.testcontainers.containers.MySQLContainer;
+import org.testcontainers.containers.PostgreSQLContainer;
 import org.testcontainers.containers.wait.strategy.Wait;
 import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
@@ -58,8 +58,8 @@ class NotificationIntegrationTest {
 
 	@Container
 	@ServiceConnection
-	static MySQLContainer<?> mysql =
-		new MySQLContainer<>("mysql:8.0.34")
+	static PostgreSQLContainer<?> postgres =
+		new PostgreSQLContainer<>("postgres:16-alpine")
 			.withDatabaseName("ticketoneTest")
 			.withUsername("test")
 			.withPassword("test");
@@ -86,10 +86,8 @@ class NotificationIntegrationTest {
 	private NotificationService notificationService;
 
 	@Autowired
-	private TokenService tokenService;
+	private JwtConfig jwtConfig;
 
-	@Autowired
-	private PasswordEncoder passwordEncoder;
 
 	@Autowired
 	private JdbcTemplate jdbcTemplate;
@@ -97,8 +95,6 @@ class NotificationIntegrationTest {
 	@Autowired
 	private BaseTestUtil baseTestUtil;
 
-	@Autowired
-	private CustomUserDetailsService userDetailsService;
 
 	private User testUser;
 	private User adminUser;
@@ -114,7 +110,7 @@ class NotificationIntegrationTest {
 		// 관리자 사용자 생성 (알림 생성 API 테스트 용)
 		adminUser = User.builder()
 			.email("admin@example.com")
-			.password(passwordEncoder.encode("Admin1234!"))
+			.googleSub("test-" + java.util.UUID.randomUUID())
 			.name("관리자")
 			.age(30)
 			.sex("남성")
@@ -125,8 +121,8 @@ class NotificationIntegrationTest {
 		userRepository.save(adminUser);
 
 		// 관리자용 토큰 생성
-		TokenService.TokenInfo adminTokenInfo = tokenService.generateTokens(adminUser.getEmail(), adminUser.getUserId(), adminUser.getRole());
-		adminToken = adminTokenInfo.getAccessToken();
+		String adminTokenInfo = jwtConfig.generateAccessToken(adminUser.getUserId(), adminUser.getRole());
+		adminToken = adminTokenInfo;
 
 		// 테스트용 알림 데이터 생성
 		createTestNotifications();
@@ -147,10 +143,10 @@ class NotificationIntegrationTest {
 	}
 
 	private void setAuthenticationForUser(User user) {
-		// 사용자 인증 정보 설정 - CustomUserDetails 사용
-		UserDetails userDetails = userDetailsService.loadUserByUsername(user.getEmail());
+		// 사용자 인증 정보 설정
+		AuthUser userDetails = new AuthUser(user.getUserId(), user.getRole());
 		Authentication authentication = new UsernamePasswordAuthenticationToken(
-			userDetails, null, userDetails.getAuthorities()
+			userDetails, null, java.util.List.of(new org.springframework.security.core.authority.SimpleGrantedAuthority(userDetails.role()))
 		);
 		SecurityContextHolder.getContext().setAuthentication(authentication);
 	}

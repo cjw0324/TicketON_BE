@@ -21,7 +21,7 @@
         <!-- 일반 사용자 -->
         <div class="card mb-4">
             <div class="card-header bg-white">
-                <h5 class="mb-0">일반 사용자</h5>
+                <h5 class="mb-0">사용자</h5>
             </div>
             <div class="card-body">
                 <div class="table-responsive">
@@ -37,19 +37,19 @@
                             </tr>
                         </thead>
                         <tbody>
-                            <tr th:if="${regularUsers == null || regularUsers.isEmpty()}">
+                            <tr th:if="${users == null || users.isEmpty()}">
                                 <td colspan="6" class="text-center py-4 text-muted">
-                                    등록된 일반 사용자가 없습니다.
+                                    가입한 사용자가 없습니다.
                                 </td>
                             </tr>
-                            <tr th:each="user, iterStat : ${regularUsers}">
+                            <tr th:each="user : ${users}">
                                 <td th:text="${user.userId}">1</td>
                                 <td th:text="${user.email}">user@example.com</td>
                                 <td th:text="${user.name}">홍길동</td>
                                 <td th:text="${#temporals.format(user.createdAt, 'yyyy-MM-dd HH:mm')}">2023-01-01 12:00</td>
                                 <td>
                                     <select class="form-select role-select" th:attr="data-original-role=${user.role}" 
-                                            th:id="'role-regular-' + ${user.userId}"
+                                            th:id="'role-' + ${user.userId}"
                                             disabled>
                                         <option th:each="role : ${roles}" 
                                                 th:value="${role}" 
@@ -59,9 +59,9 @@
                                 </td>
                                 <td>
                                     <button class="btn btn-sm btn-outline-primary edit-btn" type="button"
-                                            th:id="'edit-btn-regular-' + ${user.userId}">수정</button>
+                                            th:id="'edit-btn-' + ${user.userId}">수정</button>
                                     <button class="btn btn-sm btn-success confirm-btn d-none" type="button"
-                                            th:id="'confirm-btn-regular-' + ${user.userId}">확인</button>
+                                            th:id="'confirm-btn-' + ${user.userId}">확인</button>
                                 </td>
                             </tr>
                         </tbody>
@@ -70,61 +70,6 @@
             </div>
         </div>
 
-        <!-- SNS 사용자 -->
-        <div class="card">
-            <div class="card-header bg-white">
-                <h5 class="mb-0">SNS 사용자</h5>
-            </div>
-            <div class="card-body">
-                <div class="table-responsive">
-                    <table class="table table-hover">
-                        <thead>
-                            <tr>
-                                <th>ID</th>
-                                <th>소셜 ID</th>
-                                <th>제공자</th>
-                                <th>이메일</th>
-                                <th>이름</th>
-                                <th>가입일</th>
-                                <th>역할</th>
-                                <th>작업</th>
-                            </tr>
-                        </thead>
-                        <tbody>
-                            <tr th:if="${snsUsers == null || snsUsers.isEmpty()}">
-                                <td colspan="8" class="text-center py-4 text-muted">
-                                    등록된 SNS 사용자가 없습니다.
-                                </td>
-                            </tr>
-                            <tr th:each="user, iterStat : ${snsUsers}">
-                                <td th:text="${user.id}">1</td>
-                                <td th:text="${user.socialId}">social_id</td>
-                                <td th:text="${user.provider}">KAKAO</td>
-                                <td th:text="${user.email}">user@example.com</td>
-                                <td th:text="${user.name}">홍길동</td>
-                                <td th:text="${#dates.format(user.createdAt, 'yyyy-MM-dd HH:mm')}">2023-01-01 12:00</td>
-                                <td>
-                                    <select class="form-select role-select" th:attr="data-original-role=${user.role}" 
-                                            th:id="'role-sns-' + ${user.id}"
-                                            disabled>
-                                        <option th:each="role : ${roles}" 
-                                                th:value="${role}" 
-                                                th:text="${role}"
-                                                th:selected="${'ROLE_' + role == user.role}">USER</option>
-                                    </select>
-                                </td>
-                                <td>
-                                    <button class="btn btn-sm btn-outline-primary edit-btn" type="button"
-                                            th:id="'edit-btn-sns-' + ${user.id}">수정</button>
-                                    <button class="btn btn-sm btn-success confirm-btn d-none" type="button"
-                                            th:id="'confirm-btn-sns-' + ${user.id}">확인</button>
-                                </td>
-                            </tr>
-                        </tbody>
-                    </table>
-                </div>
-            </div>
-        </div>
     </div>
 
     <div th:replace="admin/fragments/layout :: scripts"></div>
@@ -141,20 +86,12 @@
         // 확인 버튼 클릭 시
         $(document).on('click', '.confirm-btn', function() {
             const $row = $(this).closest('tr');
-            let userType, userId;
-            const id = $(this).attr('id');
-            if (id.includes('regular')) {
-                userType = 'regular';
-                userId = id.replace('confirm-btn-regular-', '');
-            } else {
-                userType = 'sns';
-                userId = id.replace('confirm-btn-sns-', '');
-            }
+            const userId = $(this).attr('id').replace('confirm-btn-', '');
             const $select = $row.find('.role-select');
             const role = $select.val();
 
             $.ajax({
-                url: `/admin/api/users/${userType}/${userId}/role`,
+                url: `/admin/api/users/${userId}/role`,
                 type: 'PUT',
                 contentType: 'application/json',
                 data: JSON.stringify({ role: role }),

@@ -52,7 +52,7 @@ class EventDeleteServiceTest {
 		Long managerId = 1L;
 
 		Event event = new Event();
-		User manager = new User();
+		User manager = User.builder().build();
 
 		ReflectionTestUtils.setField(event, "eventId", eventId);
 		ReflectionTestUtils.setField(manager, "userId", managerId);

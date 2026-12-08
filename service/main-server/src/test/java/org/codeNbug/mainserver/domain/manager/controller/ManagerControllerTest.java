@@ -18,7 +18,7 @@ import org.codeNbug.mainserver.util.TestUtil;
 import org.codenbug.user.domain.user.constant.UserRole;
 import org.codenbug.user.domain.user.entity.User;
 import org.codenbug.user.domain.user.repository.UserRepository;
-import org.codenbug.user.security.service.CustomUserDetails;
+import org.codenbug.user.security.principal.AuthUser;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -38,7 +38,7 @@ import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.MvcResult;
 import org.springframework.transaction.annotation.Transactional;
-import org.testcontainers.containers.MySQLContainer;
+import org.testcontainers.containers.PostgreSQLContainer;
 import org.testcontainers.containers.wait.strategy.Wait;
 import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
@@ -57,8 +57,8 @@ class ManagerControllerTest {
 
     @Container
     @ServiceConnection
-    static MySQLContainer<?> mysql =
-        new MySQLContainer<>("mysql:8.0.34")
+    static PostgreSQLContainer<?> postgres =
+        new PostgreSQLContainer<>("postgres:16-alpine")
             .withDatabaseName("ticketoneTest")
             .withUsername("test")
             .withPassword("test");
@@ -75,9 +75,9 @@ class ManagerControllerTest {
     // @DynamicPropertySource
     // static void overrideProps(DynamicPropertyRegistry registry) {
     //
-    //     registry.add("spring.datasource.url", mysql::getJdbcUrl);
-    //     registry.add("spring.datasource.username", mysql::getUsername);
-    //     registry.add("spring.datasource.password", mysql::getPassword);
+    //     registry.add("spring.datasource.url", postgres::getJdbcUrl);
+    //     registry.add("spring.datasource.username", postgres::getUsername);
+    //     registry.add("spring.datasource.password", postgres::getPassword);
     //     registry.add("spring.redis.host", () -> redis.getHost());
     //     registry.add("spring.redis.port", () -> redis.getMappedPort(6379));
     //     registry.add("spring.jpa.hibernate.ddl-auto", () -> "create-drop");
@@ -104,7 +104,7 @@ class ManagerControllerTest {
     void setupTestManager() {
         User manager = User.builder()
                 .email("manager@test.com")
-                .password("encrypted")
+                .googleSub("test-" + java.util.UUID.randomUUID())
                 .name("테스트 매니저")
                 .sex("M")
                 .age(30)
@@ -114,12 +114,12 @@ class ManagerControllerTest {
 
         userRepository.save(manager);
 
-        // 👇 CustomUserDetails 생성
-        CustomUserDetails userDetails = new CustomUserDetails(manager);
+        // AuthUser 생성
+        AuthUser userDetails = new AuthUser(manager.getUserId(), manager.getRole());
 
         // 👇 인증 토큰 생성 및 SecurityContext에 등록
         Authentication authentication = new UsernamePasswordAuthenticationToken(
-                userDetails, null, userDetails.getAuthorities()
+                userDetails, null, java.util.List.of(new org.springframework.security.core.authority.SimpleGrantedAuthority(userDetails.role()))
         );
         SecurityContextHolder.getContext().setAuthentication(authentication);
     }

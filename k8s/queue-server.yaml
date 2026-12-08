@@ -27,7 +27,7 @@ spec:
         - name: SPRING_DATA_REDIS_HOST
           value: redis-master
         - name: SPRING_DATASOURCE_URL
-          value: jdbc:mysql://mysql:3306/ticketone
+          value: jdbc:postgresql://postgres:5432/ticketone
         - name: CUSTOM_BACKEND_URL
           value: http://main-server:9000  # K8s 내 main-server 서비스명
         readinessProbe:

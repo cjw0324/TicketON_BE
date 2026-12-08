@@ -16,7 +16,7 @@ import org.codeNbug.mainserver.global.Redis.entry.EntryTokenValidator;
 import org.codeNbug.mainserver.global.exception.globalException.BadRequestException;
 import org.codeNbug.mainserver.global.exception.globalException.ConflictException;
 import org.codenbug.user.domain.user.entity.User;
-import org.codenbug.user.security.service.CustomUserDetails;
+import org.codenbug.user.security.principal.AuthUser;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -75,7 +75,7 @@ class SeatControllerTest {
 		User user = User.builder()
 			.userId(1L)
 			.email("test@codenbug.org")
-			.password("encodedPw")
+			.googleSub("test-" + java.util.UUID.randomUUID())
 			.name("테스트유저")
 			.sex("M")
 			.phoneNum("01012345678")
@@ -84,10 +84,10 @@ class SeatControllerTest {
 			.age(25)
 			.build();
 
-		CustomUserDetails userDetails = new CustomUserDetails(user);
+		AuthUser userDetails = new AuthUser(user.getUserId(), user.getRole());
 
 		Authentication auth = new UsernamePasswordAuthenticationToken(
-			userDetails, null, userDetails.getAuthorities()
+			userDetails, null, java.util.List.of(new org.springframework.security.core.authority.SimpleGrantedAuthority(userDetails.role()))
 		);
 
 		SecurityContextHolder.getContext().setAuthentication(auth);
@@ -347,6 +347,7 @@ class SeatControllerTest {
 		request.setSeatList(List.of(10L));
 		request.setTicketCount(1);
 
+		willDoNothing().given(entryTokenValidator).validate(anyLong()); // 공유 목이라 이전 테스트의 예외 설정이 남아 있을 수 있다
 		given(seatService.selectSeat(eq(eventId), any(SeatSelectRequest.class), anyLong()))
 			.willThrow(new ConflictException("[selectSeats] 이미 예매된 좌석입니다. seatId = 10"));
 

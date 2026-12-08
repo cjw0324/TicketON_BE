@@ -4,3 +4,6 @@ spring:
       port: 6379
       host: env-redis-1
 
+
+capacity:
+  prometheus-url: http://prometheus:9090

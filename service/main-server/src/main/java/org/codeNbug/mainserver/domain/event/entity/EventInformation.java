@@ -4,7 +4,6 @@ import java.time.LocalDateTime;
 
 import jakarta.persistence.Column;
 import jakarta.persistence.Embeddable;
-import jakarta.persistence.Lob;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
 import lombok.Getter;
@@ -22,12 +21,12 @@ public class EventInformation {
 
 	private String thumbnailUrl;
 
-	@Lob
+	@Column(columnDefinition = "text")
 	private String description;
 
 	private Integer ageLimit;
 
-	@Lob
+	@Column(columnDefinition = "text")
 	private String restrictions;
 
 	private String location;

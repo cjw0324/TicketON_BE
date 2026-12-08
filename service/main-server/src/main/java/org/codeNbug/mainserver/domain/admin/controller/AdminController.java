@@ -1,30 +1,25 @@
 package org.codeNbug.mainserver.domain.admin.controller;
 
-import jakarta.servlet.http.Cookie;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
-import org.codeNbug.mainserver.domain.admin.dto.request.AdminLoginRequest;
-import org.codeNbug.mainserver.domain.admin.dto.request.AdminSignupRequest;
 import org.codeNbug.mainserver.domain.admin.dto.request.RoleUpdateRequest;
-import org.codeNbug.mainserver.domain.admin.dto.response.AdminLoginResponse;
-import org.codeNbug.mainserver.domain.admin.dto.response.AdminSignupResponse;
 import org.codeNbug.mainserver.domain.admin.dto.response.DashboardStatsResponse;
 import org.codeNbug.mainserver.domain.admin.dto.response.EventAdminDto;
 import org.codeNbug.mainserver.domain.admin.dto.response.ModifyRoleResponse;
 import org.codeNbug.mainserver.domain.admin.service.AdminService;
 import org.codeNbug.mainserver.domain.event.entity.EventStatusEnum;
 import org.codeNbug.mainserver.global.dto.RsData;
+import org.codenbug.common.util.CookieUtil;
+import org.springframework.beans.factory.annotation.Value;
 import org.codenbug.user.domain.user.constant.UserRole;
 import org.codenbug.user.security.annotation.RoleRequired;
-import org.codenbug.user.security.exception.AuthenticationFailedException;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.stereotype.Controller;
 import org.springframework.ui.Model;
-import org.springframework.validation.BindingResult;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.servlet.mvc.support.RedirectAttributes;
 
@@ -43,6 +38,10 @@ import java.util.HashMap;
 public class AdminController {
 
     private final AdminService adminService;
+    private final CookieUtil cookieUtil;
+
+    @Value("${app.frontend-url}")
+    private String frontendUrl;
 
     /**
      * 관리자 대시보드 페이지
@@ -52,24 +51,6 @@ public class AdminController {
     public String dashboard(HttpServletRequest request, Model model) {
         // 인증 정보 확인 로직 (필요 시 구현)
         log.info(">> 관리자 대시보드 페이지 요청");
-
-        // 쿠키에서 토큰 확인
-        Cookie[] cookies = request.getCookies();
-        boolean hasToken = false;
-
-        if (cookies != null) {
-            for (Cookie cookie : cookies) {
-                if ("accessToken".equals(cookie.getName())) {
-                    log.info(">> 액세스 토큰이 존재합니다: {}", cookie.getValue());
-                    hasToken = true;
-                    break;
-                }
-            }
-        }
-
-        if (!hasToken) {
-            log.warn(">> 액세스 토큰이 없습니다. 인증 정보를 확인하세요.");
-        }
 
         // 대시보드 통계 정보 조회
         try {
@@ -87,189 +68,17 @@ public class AdminController {
     }
 
     /**
-     * 관리자 로그인 페이지
+     * 관리자 로그인 안내. 관리자도 서비스와 같은 구글 로그인을 쓰고, 권한(ROLE_ADMIN)은 DB의 role로 판단한다.
      */
     @GetMapping("/login")
     public String loginPage(Model model) {
-        log.info(">> 관리자 로그인 페이지 요청");
-        model.addAttribute("adminLoginRequest", new AdminLoginRequest());
+        model.addAttribute("frontendUrl", frontendUrl);
         return "admin/login";
     }
 
-    /**
-     * 관리자 로그인 처리
-     */
-    @PostMapping("/login")
-    public String login(@ModelAttribute AdminLoginRequest request,
-                        BindingResult bindingResult,
-                        HttpServletResponse response,
-                        RedirectAttributes redirectAttributes,
-                        @RequestParam(required = false) String email,
-                        @RequestParam(required = false) String password) {
-
-        log.info(">> 관리자 로그인 요청: 이메일={}", email);
-
-        // AdminLoginRequest가 null인 경우 수동으로 객체 생성
-        if (request == null || (request.getEmail() == null && email != null)) {
-            request = AdminLoginRequest.builder()
-                    .email(email)
-                    .password(password)
-                    .build();
-            log.info(">> 수동으로 AdminLoginRequest 생성: 이메일={}", email);
-        }
-
-        // 유효성 검사 실패 시 로그인 페이지로 리다이렉트
-        if (bindingResult.hasErrors()) {
-            log.warn(">> 로그인 폼 유효성 검사 실패: {}", bindingResult.getAllErrors());
-            return "admin/login";
-        }
-
-        try {
-            // 로그인 처리
-            AdminLoginResponse loginResponse = adminService.login(request);
-
-            // 토큰을 쿠키에 저장
-            Cookie accessTokenCookie = new Cookie("accessToken", loginResponse.getAccessToken());
-            accessTokenCookie.setHttpOnly(true);
-            accessTokenCookie.setPath("/");
-            accessTokenCookie.setMaxAge(3600); // 1시간
-
-            Cookie refreshTokenCookie = new Cookie("refreshToken", loginResponse.getRefreshToken());
-            refreshTokenCookie.setHttpOnly(true);
-            refreshTokenCookie.setPath("/");
-            refreshTokenCookie.setMaxAge(86400); // 24시간
-
-            response.addCookie(accessTokenCookie);
-            response.addCookie(refreshTokenCookie);
-
-            log.info(">> 관리자 로그인 성공: 이메일={}", email);
-            return "redirect:/admin/dashboard";
-
-        } catch (AuthenticationFailedException e) {
-            log.error(">> 관리자 로그인 실패: {}", e.getMessage());
-            redirectAttributes.addFlashAttribute("errorMessage", e.getMessage());
-            return "admin/login";
-        } catch (Exception e) {
-            log.error(">> 관리자 로그인 중 예외 발생: {}", e.getMessage(), e);
-            redirectAttributes.addFlashAttribute("errorMessage", "로그인 처리 중 오류가 발생했습니다.");
-            return "admin/login";
-        }
-    }
-
-    /**
-     * 관리자 회원가입 페이지
-     */
-    @GetMapping("/signup")
-    public String signupPage(Model model) {
-        log.info(">> 관리자 회원가입 페이지 요청");
-        model.addAttribute("adminSignupRequest", new AdminSignupRequest());
-        return "admin/signup";
-    }
-
-    /**
-     * 관리자 회원가입 처리
-     */
-    @PostMapping("/signup")
-    public String signup(@ModelAttribute AdminSignupRequest request,
-                         BindingResult bindingResult,
-                         RedirectAttributes redirectAttributes,
-                         Model model,
-                         @RequestParam(required = false) String email,
-                         @RequestParam(required = false) String password,
-                         @RequestParam(required = false) String name,
-                         @RequestParam(required = false) Integer age,
-                         @RequestParam(required = false) String sex,
-                         @RequestParam(required = false) String phoneNum,
-                         @RequestParam(required = false) String location) {
-
-        log.info(">> 관리자 회원가입 요청: 이메일={}, 이름={}", email, name);
-
-        // AdminSignupRequest가 null인 경우 수동으로 객체 생성
-        if (request == null || (request.getEmail() == null && email != null)) {
-            request = AdminSignupRequest.builder()
-                    .email(email)
-                    .password(password)
-                    .name(name)
-                    .age(age)
-                    .sex(sex)
-                    .phoneNum(phoneNum)
-                    .location(location)
-                    .build();
-            log.info(">> 수동으로 AdminSignupRequest 생성: {}", request);
-        }
-
-        // 유효성 검사 실패 시 회원가입 페이지로 리다이렉트
-        if (bindingResult.hasErrors()) {
-            log.warn(">> 회원가입 폼 유효성 검사 실패: {}", bindingResult.getAllErrors());
-            return "admin/signup";
-        }
-
-        try {
-            // 회원가입 처리
-            log.info(">> AdminService.signup 호출 전");
-            AdminSignupResponse signupResponse = adminService.signup(request);
-            log.info(">> 관리자 회원가입 성공: id={}, 이메일={}", signupResponse.getId(), signupResponse.getEmail());
-
-            redirectAttributes.addFlashAttribute("successMessage", "관리자 계정이 성공적으로 생성되었습니다. 로그인해주세요.");
-            return "redirect:/admin/login";
-
-        } catch (Exception e) {
-            log.error(">> 관리자 회원가입 실패: {}", e.getMessage(), e);
-            model.addAttribute("adminSignupRequest", request); // 입력값 유지
-            model.addAttribute("errorMessage", e.getMessage());
-            return "admin/signup";
-        }
-    }
-
-    /**
-     * 관리자 로그아웃 처리
-     */
     @GetMapping("/logout")
-    @RoleRequired(UserRole.ADMIN)
-    public String logout(HttpServletRequest request, HttpServletResponse response) {
-        log.info(">> 관리자 로그아웃 요청");
-
-        // 쿠키에서 토큰 추출
-        String accessToken = null;
-        String refreshToken = null;
-
-        Cookie[] cookies = request.getCookies();
-        if (cookies != null) {
-            for (Cookie cookie : cookies) {
-                if ("accessToken".equals(cookie.getName())) {
-                    accessToken = cookie.getValue();
-                } else if ("refreshToken".equals(cookie.getName())) {
-                    refreshToken = cookie.getValue();
-                }
-            }
-        }
-
-        // 토큰이 있으면 로그아웃 처리
-        if (accessToken != null && refreshToken != null) {
-            try {
-                adminService.logout(accessToken, refreshToken);
-                log.info(">> 관리자 로그아웃 성공");
-            } catch (Exception e) {
-                log.error(">> 관리자 로그아웃 처리 중 오류 발생: {}", e.getMessage(), e);
-            }
-        } else {
-            log.warn(">> 로그아웃 실패: 토큰 정보 없음");
-        }
-
-        // 쿠키 삭제
-        Cookie accessTokenCookie = new Cookie("accessToken", null);
-        accessTokenCookie.setHttpOnly(true);
-        accessTokenCookie.setPath("/");
-        accessTokenCookie.setMaxAge(0);
-
-        Cookie refreshTokenCookie = new Cookie("refreshToken", null);
-        refreshTokenCookie.setHttpOnly(true);
-        refreshTokenCookie.setPath("/");
-        refreshTokenCookie.setMaxAge(0);
-
-        response.addCookie(accessTokenCookie);
-        response.addCookie(refreshTokenCookie);
-
+    public String logout(HttpServletResponse response) {
+        cookieUtil.clearAccessToken(response);
         return "redirect:/admin/login";
     }
 
@@ -279,69 +88,22 @@ public class AdminController {
     @RoleRequired(UserRole.ADMIN)
     @GetMapping("/users")
     public String userManagement(Model model) {
-        log.info(">> 사용자 관리 페이지 요청");
-
-        try {
-            // 모든 사용자 목록 조회
-            Map<String, Object> usersData = adminService.getAllUsers();
-            model.addAttribute("regularUsers", usersData.get("regularUsers"));
-            model.addAttribute("snsUsers", usersData.get("snsUsers"));
-            model.addAttribute("roles", UserRole.values());
-
-            log.info(">> 사용자 목록 조회 성공: 일반 사용자={}, SNS 사용자={}",
-                    ((java.util.List<?>) usersData.get("regularUsers")).size(),
-                    ((java.util.List<?>) usersData.get("snsUsers")).size());
-
-        } catch (Exception e) {
-            log.error(">> 사용자 목록 조회 실패: {}", e.getMessage(), e);
-            model.addAttribute("errorMessage", "사용자 목록을 불러오는 데 실패했습니다.");
-        }
-
+        model.addAttribute("users", adminService.getAllUsers());
+        model.addAttribute("roles", UserRole.values());
         return "admin/users";
     }
 
     /**
-     * 사용자 역할 변경 API
+     * 사용자 역할 변경
      */
     @RoleRequired(UserRole.ADMIN)
-    @PutMapping("/api/users/{userType}/{userId}/role")
+    @PutMapping("/api/users/{userId}/role")
     @ResponseBody
     public ResponseEntity<RsData<ModifyRoleResponse>> modifyRole(
-            @PathVariable String userType,
             @PathVariable Long userId,
-            @Valid @RequestBody RoleUpdateRequest request,
-            BindingResult bindingResult) {
-
-        // 입력값 유효성 검사
-        if (bindingResult.hasErrors()) {
-            log.warn(">> 역할 변경 요청 유효성 검증 실패: {}", bindingResult.getAllErrors());
-            return ResponseEntity.badRequest()
-                    .body(new RsData<>("400-BAD_REQUEST", "데이터 형식이 잘못되었습니다."));
-        }
-
-        log.info(">> 관리자 권한 변경 요청: userType={}, userId={}, role={}",
-                userType, userId, request.getRole());
-
-        // userType이 유효한지 검사
-        if (!userType.equals("regular") && !userType.equals("sns")) {
-            log.error(">> 유효하지 않은 사용자 타입: {}", userType);
-            return ResponseEntity.status(HttpStatus.BAD_REQUEST)
-                    .body(new RsData<>("400-BAD_REQUEST", "유효하지 않은 사용자 타입입니다. 'regular' 또는 'sns'여야 합니다."));
-        }
-
-        try {
-            ModifyRoleResponse response = adminService.modifyRole(userType, userId, request.getRole());
-
-            log.info(">> 권한 변경 성공: userType={}, userId={}, newRole={}",
-                    userType, userId, response.getRole());
-
-            return ResponseEntity.ok(
-                    new RsData<>("200-SUCCESS", "권한 변경 성공", response));
-        } catch (Exception e) {
-            log.error(">> 권한 변경 실패: {}", e.getMessage(), e);
-            return ResponseEntity.status(HttpStatus.BAD_REQUEST)
-                    .body(new RsData<>("400-BAD_REQUEST", e.getMessage()));
-        }
+            @Valid @RequestBody RoleUpdateRequest request) {
+        ModifyRoleResponse response = adminService.modifyRole(userId, request.getRole());
+        return ResponseEntity.ok(new RsData<>("200-SUCCESS", "권한 변경 성공", response));
     }
 
     /**
@@ -388,33 +150,16 @@ public class AdminController {
         return "admin/events";
     }
 
-    // === ExceptionHandler 분리 ===
-    // 뷰 반환용 (페이지 요청에서만 동작)
+    // 페이지 요청은 로그인 안내로, API 요청은 JSON 오류로 응답한다
     @ExceptionHandler(Exception.class)
-    public String handleViewException(Exception e, RedirectAttributes redirectAttributes, HttpServletRequest request) {
-        String uri = request.getRequestURI();
-        // API 요청이 아닌 경우에만 동작
-        if (!uri.contains("/api/")) {
-            log.error(">> 예외 발생(뷰): {}", e.getMessage(), e);
-            redirectAttributes.addFlashAttribute("errorMessage", "요청 처리 중 오류가 발생했습니다: " + e.getMessage());
-            return "redirect:/admin/login";
-        }
-        // API 요청이면 null 반환해서 아래 API용 핸들러로 위임
-        return null;
-    }
-
-    // API용 (RestController, @ResponseBody에서만 동작)
-    @ExceptionHandler(Exception.class)
-    @ResponseBody
-    public ResponseEntity<RsData<Void>> handleApiException(Exception e, HttpServletRequest request) {
-        String uri = request.getRequestURI();
-        if (uri.contains("/api/")) {
-            log.error(">> 예외 발생(API): {}", e.getMessage(), e);
+    public Object handleException(Exception e, RedirectAttributes redirectAttributes, HttpServletRequest request) {
+        log.error(">> 관리자 요청 처리 중 예외: {}", e.getMessage(), e);
+        if (request.getRequestURI().contains("/api/")) {
             return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR)
                     .body(RsData.error("500-INTERNAL_SERVER_ERROR", "요청 처리 중 오류가 발생했습니다: " + e.getMessage()));
         }
-        // 뷰 요청이면 null 반환해서 위 핸들러로 위임
-        return null;
+        redirectAttributes.addFlashAttribute("errorMessage", "요청 처리 중 오류가 발생했습니다: " + e.getMessage());
+        return "redirect:/admin/login";
     }
 
     /**
@@ -529,102 +274,5 @@ public class AdminController {
     public String monitoringPage(Model model) {
         model.addAttribute("currentPage", "monitoring");
         return "admin/monitoring";
-    }
-
-    /**
-     * 계정 만료일 연장 API
-     */
-    @PutMapping("/api/users/{userId}/extend-account")
-    @RoleRequired(UserRole.ADMIN)
-    public ResponseEntity<RsData<Void>> extendAccountExpiry(@PathVariable Long userId) {
-        log.info(">> 계정 만료일 연장 요청: userId={}", userId);
-        adminService.extendAccountExpiry(userId);
-        return ResponseEntity.ok(RsData.success("계정 만료일이 성공적으로 연장되었습니다."));
-    }
-
-    /**
-     * 비밀번호 만료일 연장 API
-     */
-    @PutMapping("/api/users/{userId}/extend-password")
-    @RoleRequired(UserRole.ADMIN)
-    public ResponseEntity<RsData<Void>> extendPasswordExpiry(@PathVariable Long userId) {
-        log.info(">> 비밀번호 만료일 연장 요청: userId={}", userId);
-        adminService.extendPasswordExpiry(userId);
-        return ResponseEntity.ok(RsData.success("비밀번호 만료일이 성공적으로 연장되었습니다."));
-    }
-
-    /**
-     * 계정 비활성화 API
-     */
-    @PutMapping("/api/users/{userId}/disable")
-    @RoleRequired(UserRole.ADMIN)
-    public ResponseEntity<RsData<Void>> disableAccount(@PathVariable Long userId) {
-        log.info(">> 계정 비활성화 요청: userId={}", userId);
-        adminService.disableAccount(userId);
-        return ResponseEntity.ok(RsData.success("계정이 성공적으로 비활성화되었습니다."));
-    }
-
-    /**
-     * 계정 활성화 API
-     */
-    @PutMapping("/api/users/{userId}/enable")
-    @RoleRequired(UserRole.ADMIN)
-    public ResponseEntity<RsData<Void>> enableAccount(@PathVariable Long userId) {
-        log.info(">> 계정 활성화 요청: userId={}", userId);
-        adminService.enableAccount(userId);
-        return ResponseEntity.ok(RsData.success("계정이 성공적으로 활성화되었습니다."));
-    }
-
-    /**
-     * 계정 잠금 해제 API
-     */
-    @PutMapping("/api/users/{userId}/unlock")
-    @RoleRequired(UserRole.ADMIN)
-    public ResponseEntity<RsData<Void>> unlockAccount(@PathVariable Long userId) {
-        log.info(">> 계정 잠금 해제 요청: userId={}", userId);
-        adminService.unlockAccount(userId);
-        return ResponseEntity.ok(RsData.success("계정이 성공적으로 잠금 해제되었습니다."));
-    }
-
-    /**
-     * 관리자 설정 페이지
-     */
-    @RoleRequired(UserRole.ADMIN)
-    @GetMapping("/settings")
-    public String settingsPage(Model model) {
-        log.info(">> 관리자 설정 페이지 요청");
-        try {
-            Map<String, Object> usersData = adminService.getAllUsers();
-            model.addAttribute("regularUsers", usersData.get("regularUsers"));
-            model.addAttribute("snsUsers", usersData.get("snsUsers"));
-        } catch (Exception e) {
-            log.error(">> 설정 페이지 사용자 목록 조회 실패: {}", e.getMessage(), e);
-            model.addAttribute("errorMessage", "사용자 목록을 불러오는 데 실패했습니다.");
-        }
-        return "admin/settings";
-    }
-
-    /**
-     * 모든 사용자의 로그인 시도 횟수 초기화 API
-     * 관리자만 사용 가능한 기능입니다.
-     */
-    @PostMapping("/api/users/reset-login-attempts")
-    @RoleRequired(UserRole.ADMIN)
-    public ResponseEntity<RsData<Map<String, Integer>>> resetAllLoginAttemptCounts() {
-        log.info(">> 모든 사용자 로그인 시도 횟수 초기화 요청");
-        
-        try {
-            int updatedCount = adminService.resetAllLoginAttemptCounts();
-            
-            Map<String, Integer> result = new HashMap<>();
-            result.put("updatedCount", updatedCount);
-            
-            log.info(">> 로그인 시도 횟수 초기화 완료: {}개 계정", updatedCount);
-            return ResponseEntity.ok(RsData.success("모든 사용자의 로그인 시도 횟수가 초기화되었습니다.", result));
-        } catch (Exception e) {
-            log.error(">> 로그인 시도 횟수 초기화 실패: {}", e.getMessage(), e);
-            return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR)
-                    .body(RsData.error("500-INTERNAL_SERVER_ERROR", "로그인 시도 횟수 초기화 중 오류가 발생했습니다: " + e.getMessage()));
-        }
     }
 }

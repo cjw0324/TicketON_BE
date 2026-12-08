@@ -1,5 +1,6 @@
 package org.codeNbug.mainserver.domain.seat.controller;
 
+import org.codenbug.user.security.principal.AuthUser;
 import static org.assertj.core.api.Assertions.*;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
@@ -33,7 +34,7 @@ import org.codeNbug.mainserver.global.dto.RsData;
 import org.codenbug.user.domain.user.constant.UserRole;
 import org.codenbug.user.domain.user.entity.User;
 import org.codenbug.user.domain.user.repository.UserRepository;
-import org.codenbug.user.redis.service.TokenService;
+import org.codenbug.common.util.JwtConfig;
 import org.json.JSONArray;
 import org.json.JSONException;
 import org.json.JSONObject;
@@ -49,13 +50,13 @@ import org.springframework.data.redis.core.RedisTemplate;
 import org.springframework.http.MediaType;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.context.SecurityContextHolder;
-import org.springframework.security.core.userdetails.UserDetails;
-import org.springframework.security.core.userdetails.UserDetailsService;
+
+
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.MvcResult;
 import org.testcontainers.containers.GenericContainer;
-import org.testcontainers.containers.MySQLContainer;
+import org.testcontainers.containers.PostgreSQLContainer;
 import org.testcontainers.containers.wait.strategy.Wait;
 import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
@@ -71,7 +72,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 public class SeatIntegrationTest {
 	@Container
 	@ServiceConnection
-	static MySQLContainer<?> mysql = new MySQLContainer<>("mysql:8.0.34")
+	static PostgreSQLContainer<?> postgres = new PostgreSQLContainer<>("postgres:16-alpine")
 		.withDatabaseName("ticketoneTest")
 		.withUsername("test")
 		.withPassword("test");
@@ -108,13 +109,11 @@ public class SeatIntegrationTest {
 	private RedisLockService redisLockService;
 
 	@Autowired
-	private TokenService tokenService;
+	private JwtConfig jwtConfig;
 
 	@Autowired
 	private SeatService seatService;
 
-	@Autowired
-	private UserDetailsService userDetailsService;
 
 	@Autowired
 	private ObjectMapper objectMapper;
@@ -130,7 +129,7 @@ public class SeatIntegrationTest {
 	void setup() throws JSONException {
 		testUser = testUser.builder()
 			.email("test" + UUID.randomUUID() + "@example.com")
-			.password("Test1234!")
+			.googleSub("test-" + java.util.UUID.randomUUID())
 			.name("테스트")
 			.age(25)
 			.sex("남성")
@@ -140,13 +139,13 @@ public class SeatIntegrationTest {
 			.build();
 		userRepository.save(testUser);
 
-		TokenService.TokenInfo tokenInfo = tokenService.generateTokens(testUser.getEmail(), testUser.getUserId(), testUser.getRole());
-		UserDetails userDetails = userDetailsService.loadUserByUsername(testUser.getEmail());
+		String tokenInfo = jwtConfig.generateAccessToken(testUser.getUserId(), testUser.getRole());
+		AuthUser userDetails = new AuthUser(testUser.getUserId(), testUser.getRole());
 		UsernamePasswordAuthenticationToken authentication =
-			new UsernamePasswordAuthenticationToken(userDetails, null, userDetails.getAuthorities());
+			new UsernamePasswordAuthenticationToken(userDetails, null, java.util.List.of(new org.springframework.security.core.authority.SimpleGrantedAuthority(userDetails.role())));
 		SecurityContextHolder.getContext().setAuthentication(authentication);
 
-		testToken = tokenInfo.getAccessToken();
+		testToken = tokenInfo;
 
 		EventInformation info = EventInformation.builder()
 			.title("테스트 공연")

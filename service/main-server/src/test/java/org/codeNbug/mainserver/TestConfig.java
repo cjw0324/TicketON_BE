@@ -12,7 +12,7 @@ public class TestConfig {
 	// }
 	//
 	// @Container
-	// static MySQLContainer<?> mySQLContainer = new MySQLContainer<>("mysql:8.0.34")
+	// static PostgreSQLContainer<?> postgres = new PostgreSQLContainer<>("postgres:16-alpine")
 	// 	.withDatabaseName("ticketoneTest")
 	// 	.withUsername("test")
 	// 	.withPassword("password");
@@ -28,9 +28,9 @@ public class TestConfig {
 	// }
 	//
 	// @DynamicPropertySource
-	// static void mysqlProps(DynamicPropertyRegistry registry) {
-	// 	registry.add("spring.datasource.url", mySQLContainer::getJdbcUrl);
-	// 	registry.add("spring.datasource.username", mySQLContainer::getUsername);
-	// 	registry.add("spring.datasource.password", mySQLContainer::getPassword);
+	// static void postgresProps(DynamicPropertyRegistry registry) {
+	// 	registry.add("spring.datasource.url", postgres::getJdbcUrl);
+	// 	registry.add("spring.datasource.username", postgres::getUsername);
+	// 	registry.add("spring.datasource.password", postgres::getPassword);
 	// }
 }

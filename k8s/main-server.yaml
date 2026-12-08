@@ -23,9 +23,16 @@ spec:
         - name: SPRING_DATA_REDIS_HOST
           value: redis-master          # K8s 내 Redis 서비스명
         - name: SPRING_DATASOURCE_URL
-          value: jdbc:mysql://mysql:3306/ticketone  # K8s 내 MySQL 서비스명
+          value: jdbc:postgresql://postgres:5432/ticketone  # K8s 내 PostgreSQL 서비스명
         - name: SPRING_JPA_HIBERNATE_DDL_AUTO
           value: update                # 최초 실행 시 테이블 자동 생성
+        - name: STORAGE_LOCAL_DIR
+          value: /app/uploads          # 업로드 이미지 저장 경로 (PVC)
+        - name: STORAGE_PUBLIC_BASE_URL
+          value: http://localhost      # 브라우저가 접근하는 Ingress 주소
+        volumeMounts:
+        - name: uploads
+          mountPath: /app/uploads
         resources:
           requests:
             cpu: 200m
@@ -33,6 +40,23 @@ spec:
           limits:
             cpu: 1000m
             memory: 1Gi
+      volumes:
+      - name: uploads
+        persistentVolumeClaim:
+          claimName: main-server-uploads
+---
+# 업로드 이미지 저장소. ReadWriteOnce라 main-server를 여러 대로 늘리려면 공유 스토리지(RWX)나 오브젝트 스토리지가 필요하다.
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: main-server-uploads
+  namespace: ticketone
+spec:
+  accessModes:
+    - ReadWriteOnce
+  resources:
+    requests:
+      storage: 1Gi
 ---
 apiVersion: v1
 kind: Service

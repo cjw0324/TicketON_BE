@@ -16,7 +16,7 @@ import org.codeNbug.mainserver.domain.manager.dto.layout.SeatInfoDto;
 import org.codenbug.user.domain.user.constant.UserRole;
 import org.codenbug.user.domain.user.entity.User;
 import org.codenbug.user.domain.user.repository.UserRepository;
-import org.codenbug.user.security.service.CustomUserDetails;
+import org.codenbug.user.security.principal.AuthUser;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
@@ -31,7 +31,7 @@ public class TestUtil {
 	public static void createManagerAndSaveAuthentication(UserRepository userRepository) {
 		User manager = User.builder()
 			.email("manager@test.com")
-			.password("encrypted")
+			.googleSub("test-" + java.util.UUID.randomUUID())
 			.name("테스트 매니저")
 			.sex("M")
 			.age(30)
@@ -41,12 +41,12 @@ public class TestUtil {
 
 		userRepository.save(manager);
 
-		// 👇 CustomUserDetails 생성
-		CustomUserDetails userDetails = new CustomUserDetails(manager);
+		// AuthUser 생성
+		AuthUser userDetails = new AuthUser(manager.getUserId(), manager.getRole());
 
 		// 👇 인증 토큰 생성 및 SecurityContext에 등록
 		Authentication authentication = new UsernamePasswordAuthenticationToken(
-			userDetails, null, userDetails.getAuthorities()
+			userDetails, null, java.util.List.of(new org.springframework.security.core.authority.SimpleGrantedAuthority(userDetails.role()))
 		);
 		SecurityContextHolder.getContext().setAuthentication(authentication);
 	}
@@ -245,15 +245,17 @@ public class TestUtil {
 	}
 
 	public static void truncateAllTables(JdbcTemplate jdbcTemplate) {
-		jdbcTemplate.execute("SET FOREIGN_KEY_CHECKS = 0");
-		getTables(jdbcTemplate).forEach(tableName ->
-			jdbcTemplate.execute("TRUNCATE TABLE " + tableName));
-		jdbcTemplate.execute("SET FOREIGN_KEY_CHECKS = 1");
+		List<String> tables = getTables(jdbcTemplate);
+		if (tables.isEmpty()) {
+			return;
+		}
+		// PostgreSQL: CASCADE로 FK 무시, RESTART IDENTITY로 시퀀스 초기화
+		jdbcTemplate.execute("TRUNCATE TABLE " + String.join(", ", tables) + " RESTART IDENTITY CASCADE");
 	}
 
 	private static List<String> getTables(JdbcTemplate jdbcTemplate) {
 		return jdbcTemplate.queryForList(
-			"SELECT TABLE_NAME FROM INFORMATION_SCHEMA.TABLES WHERE TABLE_SCHEMA = 'ticketoneTest'",
+			"SELECT tablename FROM pg_tables WHERE schemaname = 'public'",
 			String.class
 		);
 	}

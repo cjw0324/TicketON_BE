@@ -1,55 +1,42 @@
 package org.codeNbug.queueserver.waitingqueue.controller;
 
-import java.util.Map;
-
-import org.codeNbug.queueserver.waitingqueue.service.SseEmitterService;
+import org.codeNbug.queueserver.waitingqueue.dto.WaitingStatusResponse;
 import org.codeNbug.queueserver.waitingqueue.service.WaitingQueueEntryService;
 import org.codenbug.user.domain.user.constant.UserRole;
 import org.codenbug.user.security.annotation.RoleRequired;
-import org.springframework.http.MediaType;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
-import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
 
 import com.fasterxml.jackson.core.JsonProcessingException;
-
-import io.micrometer.core.instrument.Gauge;
-import io.micrometer.core.instrument.MeterRegistry;
-import jakarta.annotation.PostConstruct;
 
 @RestController
 @RequestMapping("/api/v1")
 public class WaitingQueueController {
 
 	private final WaitingQueueEntryService waitingQueueEntryService;
-	private final SseEmitterService sseEmitterService;
-	private final MeterRegistry registry;
 
-	public WaitingQueueController(WaitingQueueEntryService waitingQueueEntryService,
-		SseEmitterService sseEmitterService, MeterRegistry registry) {
+	public WaitingQueueController(WaitingQueueEntryService waitingQueueEntryService) {
 		this.waitingQueueEntryService = waitingQueueEntryService;
-		this.sseEmitterService = sseEmitterService;
-		this.registry = registry;
-	}
-
-	@PostConstruct
-	void bindGauge() {
-		Gauge.builder("sse_connections_active", sseEmitterService.getEmitterMap(), Map::size)
-			.description("Number of active SSE connections")
-			.register(registry);
 	}
 
 	/**
-	 * 로그인한 유저가 행사 id가 {@code event-id}인 행사의 티켓 대기열에 진입합니다.
-	 * 대기열에 진입시 sse 연결을 진행합니다.
-	 * @param eventId
+	 * 행사 대기열에 등록한다. 이미 등록된 경우 기존 순번을 유지한다.
 	 */
 	@RoleRequired({UserRole.USER})
-	@GetMapping(value = "/events/{id}/tickets/waiting", produces = MediaType.TEXT_EVENT_STREAM_VALUE
-		+ ";charset=UTF-8")
-	public SseEmitter entryWaiting(@PathVariable("id") Long eventId) throws JsonProcessingException {
-		return waitingQueueEntryService.entry(eventId);
+	@PostMapping("/events/{id}/tickets/waiting")
+	public WaitingStatusResponse enter(@PathVariable("id") Long eventId) throws JsonProcessingException {
+		return waitingQueueEntryService.enter(eventId);
+	}
+
+	/**
+	 * 대기 상태 폴링. 클라이언트는 주기적으로 호출해 순번을 확인하고, IN_PROGRESS가 되면 메인 서버로 이동한다.
+	 */
+	@RoleRequired({UserRole.USER})
+	@GetMapping("/events/{id}/tickets/waiting")
+	public WaitingStatusResponse status(@PathVariable("id") Long eventId) {
+		return waitingQueueEntryService.status(eventId);
 	}
 }

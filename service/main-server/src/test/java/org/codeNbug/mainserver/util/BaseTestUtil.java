@@ -1,5 +1,6 @@
 package org.codeNbug.mainserver.util;
 
+import org.codenbug.user.security.principal.AuthUser;
 import static org.junit.jupiter.api.TestInstance.Lifecycle.*;
 
 import java.time.LocalDateTime;
@@ -21,9 +22,8 @@ import org.codeNbug.mainserver.domain.seat.repository.SeatLayoutRepository;
 import org.codeNbug.mainserver.domain.seat.repository.SeatRepository;
 import org.codenbug.user.domain.user.entity.User;
 import org.codenbug.user.domain.user.repository.UserRepository;
-import org.codenbug.user.redis.service.TokenService;
+import org.codenbug.common.util.JwtConfig;
 import org.codenbug.user.security.config.SecurityConfig;
-import org.codenbug.user.security.service.CustomUserDetailsService;
 import org.json.JSONArray;
 import org.json.JSONException;
 import org.json.JSONObject;
@@ -32,8 +32,8 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.context.SecurityContextHolder;
-import org.springframework.security.core.userdetails.UserDetails;
-import org.springframework.security.crypto.password.PasswordEncoder;
+
+
 import org.springframework.stereotype.Component;
 
 import lombok.AllArgsConstructor;
@@ -49,13 +49,9 @@ public class BaseTestUtil {
 	@Autowired
 	protected UserRepository userRepository;
 	@Autowired
-	protected PasswordEncoder passwordEncoder;
-	@Autowired
 	protected SecurityConfig securityConfig;
 	@Autowired
-	protected TokenService tokenService;
-	@Autowired
-	protected CustomUserDetailsService userDetailsService;
+	protected JwtConfig jwtConfig;
 	@Autowired
 	protected EventRepository eventRepository;
 	@Autowired
@@ -75,7 +71,7 @@ public class BaseTestUtil {
 		// 테스트용 사용자 생성
 		testUser = User.builder()
 			.email("test" + UUID.randomUUID() + "@example.com")
-			.password(passwordEncoder.encode("Test1234!"))
+			.googleSub("test-" + java.util.UUID.randomUUID())
 			.name("테스트")
 			.age(25)
 			.sex("남성")
@@ -91,13 +87,13 @@ public class BaseTestUtil {
 
 	public String setUpToken() {
 		// 테스트용 토큰 생성
-		TokenService.TokenInfo tokenInfo = tokenService.generateTokens(testUser.getEmail(), testUser.getUserId(), testUser.getRole());
-		UserDetails userDetails = userDetailsService.loadUserByUsername(testUser.getEmail());
+		String tokenInfo = jwtConfig.generateAccessToken(testUser.getUserId(), testUser.getRole());
+		AuthUser userDetails = new AuthUser(testUser.getUserId(), testUser.getRole());
 		UsernamePasswordAuthenticationToken authentication =
-			new UsernamePasswordAuthenticationToken(userDetails, null, userDetails.getAuthorities());
+			new UsernamePasswordAuthenticationToken(userDetails, null, java.util.List.of(new org.springframework.security.core.authority.SimpleGrantedAuthority(userDetails.role())));
 		SecurityContextHolder.getContext().setAuthentication(authentication);
 
-		testToken = tokenInfo.getAccessToken();
+		testToken = tokenInfo;
 
 		return testToken;
 	}

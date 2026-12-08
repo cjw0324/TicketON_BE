@@ -11,12 +11,12 @@ spring:
       host: localhost
 
   datasource:
-    url: jdbc:mysql://localhost:3306/ticketone
-    username: root
-    password: password
+    url: ${DB_URL:jdbc:postgresql://localhost:5432/ticketone}
+    username: ${DB_USERNAME:ticketon}
+    password: ${DB_PASSWORD:ticketon}
     hikari:
       auto-commit: false
-    driver-class-name: com.mysql.cj.jdbc.Driver
+    driver-class-name: org.postgresql.Driver
 
   jpa:
     hibernate:
@@ -28,39 +28,17 @@ spring:
         highlight_sql: true
         use_sql_comments: true
         default_batch_fetch_size: 100
-        dialect: org.hibernate.dialect.MySQL8Dialect
     open-in-view: false
 # Cookie Configuration
 cookie:
   domain: localhost
   secure: false  # dev 환경에서는 false, prod 환경에서는 true로 설정
 jwt:
-  expiration: 8640000
-  stateless: true  # DB 조회 없이 JWT 클레임만으로 인증 처리 (userId, role을 클레임에서 추출)
+  expiration: 86400000  # 큐 서버는 토큰을 검증만 한다 (발급은 main-server)
 
 custom:
   instance-id: ${POD_NAME:waiting-1}
 
-
-sns:
-  google:
-    url: https://accounts.google.com/o/oauth2/v2/auth # 고정값
-    client:
-      id: ON_SECRET
-      secret: ON_SECRET
-    callback:
-      url: https://api.main.ticketone.site/auth/google/callback # 유저 설정에 따라 변경 가능 (Redirect URI)
-    token:
-      url: https://oauth2.googleapis.com/token # 고정값
-  kakao:
-    url: https://kauth.kakao.com/oauth/authorize # 고정값
-    client:
-      id: ON_SECRET
-      secret: ON_SECRET
-    callback:
-      url: https://api.main.ticketone.site/auth/kakao/callback # 유저 설정에 따라 변경 가능 (Redirect URI)
-    token:
-      url: https://kauth.kakao.com/oauth/token # 고정값
 
 cors:
   allowed-origins:
@@ -72,10 +50,6 @@ cors:
     - http://www.app4.qwas.shop
     - https://login.aleph.kr
     - http://login.aleph.kr
-
-allowed:
-  redirect:
-    domains: localhost:3001,localhost:9000,code-bug.vercel.app
 
 management:
   endpoints:

@@ -349,6 +349,8 @@ class PurchaseServiceTest {
 		assertThat(response.getStatus()).isEqualTo("CANCELED");
 		assertThat(response.getCancels().get(0).getCancelAmount()).isEqualTo(1000);
 		assertThat(response.getCancels().get(0).getCancelReason()).isEqualTo("단순 변심");
+		// 토스 응답이 아니라 우리 DB의 구매 상태가 바뀌어야 예매 내역에 반영된다
+		assertThat(purchase.getPaymentStatus()).isEqualTo(PaymentStatusEnum.CANCELED);
 	}
 
 	@DisplayName("결제 취소 실패 - 결제 정보 없음")

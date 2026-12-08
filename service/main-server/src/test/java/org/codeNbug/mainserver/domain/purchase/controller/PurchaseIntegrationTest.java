@@ -64,7 +64,7 @@ import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.client.RestTemplate;
 import org.springframework.web.util.UriComponentsBuilder;
-import org.testcontainers.containers.MySQLContainer;
+import org.testcontainers.containers.PostgreSQLContainer;
 import org.testcontainers.containers.wait.strategy.Wait;
 import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
@@ -85,8 +85,8 @@ import com.redis.testcontainers.RedisContainer;
 class PurchaseIntegrationTest {
 	@Container
 	@ServiceConnection
-	static MySQLContainer<?> mysql =
-		new MySQLContainer<>("mysql:8.0.34")
+	static PostgreSQLContainer<?> postgres =
+		new PostgreSQLContainer<>("postgres:16-alpine")
 			.withDatabaseName("ticketoneTest")
 			.withUsername("test")
 			.withPassword("test");

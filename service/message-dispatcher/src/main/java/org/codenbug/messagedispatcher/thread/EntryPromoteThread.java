@@ -2,220 +2,85 @@ package org.codenbug.messagedispatcher.thread;
 
 import static org.codenbug.messagedispatcher.redis.RedisConfig.*;
 
-import java.io.BufferedReader;
-import java.io.IOException;
-import java.io.InputStream;
-import java.io.InputStreamReader;
-import java.io.UncheckedIOException;
+import java.time.Duration;
 import java.util.List;
-import java.util.Map;
-import java.util.stream.Collectors;
+import java.util.Set;
 
+import org.codenbug.messagedispatcher.capacity.CapacityProperties;
+import org.codenbug.messagedispatcher.capacity.MainServerCapacityMonitor;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.core.io.ClassPathResource;
-import org.springframework.data.redis.connection.stream.StreamRecords;
-import org.springframework.data.redis.core.HashOperations;
-import org.springframework.data.redis.core.RedisTemplate;
-import org.springframework.data.redis.core.script.DefaultRedisScript;
+import org.springframework.data.redis.core.StringRedisTemplate;
+import org.springframework.data.redis.core.script.RedisScript;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 
-import com.fasterxml.jackson.core.JsonProcessingException;
-import com.fasterxml.jackson.databind.ObjectMapper;
-
 import lombok.extern.slf4j.Slf4j;
 
-@Component
+/**
+ * 매 1초: 메인 서버 부하 단계 확인 → 단계별 인원만큼 대기열(ZSet)에서 ENTRY_TOKEN(Hash)으로 승격.
+ * 단일 인스턴스로 실행해야 한다 (k8s replicas: 1).
+ */
 @Slf4j
+@Component
 public class EntryPromoteThread {
 
-	// AIMD 파라미터 — 부하 테스트 결과에 따라 조정
-	private static final double DEFAULT_BATCH_SIZE = 50.0;
-	private static final double MIN_BATCH_SIZE     = 5.0;
-	private static final double MAX_BATCH_SIZE     = 200.0;
-	private static final double AI_STEP            = 5.0;   // 정상 시 틱당 +5
-	private static final double MD_FACTOR          = 0.5;   // 혼잡 시 절반으로 감소
-	// main-server에서 동시에 결제 진행 중인 사용자 수 상한 (부하 테스트로 결정)
-	private static final long   ENTRY_TOKEN_TARGET = 100L;
+	private static final RedisScript<Long> PROMOTE =
+		RedisScript.of(new ClassPathResource("promote_waiting.lua"), Long.class);
+	private static final RedisScript<Long> EXPIRE =
+		RedisScript.of(new ClassPathResource("expire_entry_tokens.lua"), Long.class);
 
-	// AIMD 상태 — volatile로 스레드 간 가시성 보장
-	private volatile double currentBatchSize = DEFAULT_BATCH_SIZE;
+	private final StringRedisTemplate redisTemplate;
+	private final MainServerCapacityMonitor capacityMonitor;
+	private final CapacityProperties capacityProperties;
 
-	private final RedisTemplate<String, Object> redisTemplate;
-	private final ObjectMapper objectMapper;
-	private final DefaultRedisScript<Long> promoteAllScript;
+	// 이 시간 동안 폴링이 없으면 대기열에서 제거
+	@Value("${queue.heartbeat-timeout:30s}")
+	private Duration heartbeatTimeout;
+	// 승격 후 이 시간 안에 결제를 끝내지 않으면 토큰 만료 + 슬롯 반환 (좌석 락 TTL 5분보다 길어야 함)
+	@Value("${queue.entry-token-ttl:10m}")
+	private Duration entryTokenTtl;
 
-	public EntryPromoteThread(RedisTemplate<String, Object> redisTemplate, ObjectMapper objectMapper) {
+	public EntryPromoteThread(StringRedisTemplate redisTemplate, MainServerCapacityMonitor capacityMonitor,
+		CapacityProperties capacityProperties) {
 		this.redisTemplate = redisTemplate;
-		this.objectMapper = objectMapper;
-		promoteAllScript = new DefaultRedisScript<>();
-		promoteAllScript.setScriptText(loadLuaScriptFromResource("promote_all_waiting_for_event.lua"));
-		promoteAllScript.setResultType(Long.class);
+		this.capacityMonitor = capacityMonitor;
+		this.capacityProperties = capacityProperties;
 	}
 
-	private String loadLuaScriptFromResource(String scriptName) {
-		try (InputStream is =
-					 new ClassPathResource(scriptName).getInputStream();
-			 BufferedReader reader = new BufferedReader(new InputStreamReader(is))) {
-			return reader.lines().collect(Collectors.joining("\n"));
-		} catch (IOException e) {
-			throw new UncheckedIOException(e);
+	@Scheduled(fixedDelay = 1000)
+	public void promote() {
+		long now = System.currentTimeMillis();
+
+		redisTemplate.execute(EXPIRE,
+			List.of(ENTRY_TOKEN_ISSUED_KEY_NAME, ENTRY_TOKEN_STORAGE_KEY_NAME, ENTRY_QUEUE_COUNT_KEY_NAME),
+			String.valueOf(now - entryTokenTtl.toMillis()));
+
+		int level = capacityMonitor.currentLevel();
+		int batchSize = capacityProperties.batchSizeOf(level);
+
+		// shortcut: KEYS는 O(전체 키) — 이벤트 수가 많아지면 활성 이벤트 Set으로 교체
+		Set<String> waitingKeys = redisTemplate.keys(WAITING_QUEUE_KEY_NAME + ":*");
+		if (waitingKeys == null || waitingKeys.isEmpty()) {
+			return;
 		}
-	}
+		// 승격 인원은 메인 서버 전체 여력이므로 활성 이벤트 수로 나눈다
+		int perEvent = batchSize == 0 ? 0 : Math.ceilDiv(batchSize, waitingKeys.size());
 
-	@Scheduled(cron = "* * * * * *")
-	public void promoteToEntryQueue() {
-		// 1) AIMD: ENTRY_TOKEN 적체량으로 main-server 혼잡 여부 판단
-		//    ENTRY_TOKEN[userId] = "true" — 대기열 통과 후 결제 완료 전 사용자 수
-		//    이 값이 TARGET 이상이면 main-server가 처리 한계에 도달한 것으로 판단
-		Long entryTokenCount = redisTemplate.opsForHash().size(ENTRY_TOKEN_STORAGE_KEY_NAME);
-		boolean congested = entryTokenCount != null && entryTokenCount >= ENTRY_TOKEN_TARGET;
-
-		if (congested) {
-			// Multiplicative Decrease: 혼잡 감지 시 즉시 절반으로 감소
-			currentBatchSize = Math.max(currentBatchSize * MD_FACTOR, MIN_BATCH_SIZE);
-		} else {
-			// Additive Increase: 정상 상태에서 틱마다 조금씩 증가
-			currentBatchSize = Math.min(currentBatchSize + AI_STEP, MAX_BATCH_SIZE);
-		}
-		int batchSize = (int) currentBatchSize;
-
-		log.info("AIMD — entryTokenCount: {}, congested: {}, batchSize: {}", entryTokenCount, congested, batchSize);
-
-		// 2) waiting 스트림의 모든 레코드를 조회
-		redisTemplate.multi();
-		try {
-			List<String> keys = redisTemplate.keys(WAITING_QUEUE_KEY_NAME + ":*").stream().collect(Collectors.toList());
-			for (String key : keys) {
-				String eventId = key.split(":")[1];
-				String entryCountHashKey = ENTRY_QUEUE_COUNT_KEY_NAME;                    // ex: "ENTRY_QUEUE_COUNT"
-				String waitingRecordHash =
-						"WAITING_QUEUE_RECORD:" + eventId;            // ex: "WAITING_QUEUE_RECORD:42"
-				String waitingZsetKey = WAITING_QUEUE_KEY_NAME + ":" + eventId;       // ex: "waiting:42"
-				String waitingInUserHash =
-						WAITING_QUEUE_IN_USER_RECORD_KEY_NAME + ":" + eventId; // ex: "WAITING_QUEUE_IN_USER_RECORD:42"
-				String entryStreamKey = ENTRY_QUEUE_KEY_NAME;                         // ex: "ENTRY_QUEUE"
-
-				List<String> scriptKeys = List.of(
-						entryCountHashKey,
-						waitingRecordHash,
-						waitingZsetKey,
-						waitingInUserHash,
-						entryStreamKey,
-						ENTRY_TOKEN_STORAGE_KEY_NAME
-				);
-
-				// ARGV[1] = eventId, ARGV[2] = batchSize (AIMD로 결정된 이번 틱 승격 상한)
-				Long result = redisTemplate.execute(
-						promoteAllScript,
-						scriptKeys,
-						Long.parseLong(eventId),
-						(long) batchSize
-				);
-				if (result == null) {
-					throw new RuntimeException("promoteToEntryQueue failed");
+		for (String key : waitingKeys) {
+			String eventId = key.substring(key.indexOf(':') + 1);
+			try {
+				Long promoted = redisTemplate.execute(PROMOTE,
+					List.of(key, WAITING_HEARTBEAT_KEY_NAME + ":" + eventId, ENTRY_QUEUE_COUNT_KEY_NAME,
+						ENTRY_TOKEN_STORAGE_KEY_NAME, ENTRY_TOKEN_ISSUED_KEY_NAME),
+					eventId, String.valueOf(perEvent), String.valueOf(now),
+					String.valueOf(now - heartbeatTimeout.toMillis()));
+				if (promoted != null && promoted > 0) {
+					log.info("event {} — 단계 {}, 승격 {}명", eventId, level, promoted);
 				}
-				if (result == 0L) {
-					throw new RuntimeException("promoteToEntryQueue failed");
-				}
+			} catch (Exception e) {
+				log.warn("event {} 승격 실패: {}", eventId, e.getMessage());
 			}
-		} catch (Exception e) {
-			log.info(e.getMessage());
-			redisTemplate.discard();
 		}
-		redisTemplate.exec();
 	}
 }
-
-//	private void doPromote(String key) throws JsonProcessingException {
-//
-//		HashOperations<String, String, Object> hashOps = redisTemplate.opsForHash();
-//
-//		// 해당 키의 스트림 내의 모든 메시지 얻기
-//		List<Object> records =
-//			redisTemplate.opsForZSet()
-//				.range(key, 0, -1).stream().map(
-//					item -> {
-//						try {
-//							return redisTemplate.opsForHash()
-//								.get("WAITING_QUEUE_RECORD:" + key.split(":")[1].toString(),
-//									objectMapper.readTree(item.toString()).get("userId").toString());
-//						} catch (JsonProcessingException e) {
-//							throw new RuntimeException(e);
-//						}
-//					}
-//				).toList();
-//
-//		for (Object record : records) {
-//			// 메시지 내 데이터 파싱
-//			Long userId = Long.parseLong(objectMapper.readTree(record.toString()).get("userId").toString());
-//			Long eventId = Long.parseLong(objectMapper.readTree(record.toString()).get("eventId").toString());
-//			String instanceId = String.valueOf(objectMapper.readTree(record.toString()).get("instanceId"));
-//
-//			// 이 waiting 스트림 메시지에 해당하는 유저가 이벤트의 entry queue에 들어갈수 있는지 검사
-//			// 해당 event의 entry queue count를 조회
-//			Long queueCount = Long.parseLong(
-//				hashOps.get(ENTRY_QUEUE_COUNT_KEY_NAME, eventId.toString()).toString());
-//			// 이 값이 1 이상이라면 들어갈 자리가 있다는 뜻이므로 유저를 entry queue로 넣음
-//			if (queueCount != null && queueCount > 0) {
-//
-//				// 2) 해당 event의 entry queue count 1만큼 감소
-//				Long tmp = hashOps.increment(ENTRY_QUEUE_COUNT_KEY_NAME, eventId.toString(), -1);
-//
-//				// entry queue message를 생성
-//				redisTemplate.opsForStream()
-//					.add(StreamRecords.mapBacked(
-//						Map.of("userId", userId, "eventId", eventId, "instanceId", instanceId)
-//					).withStreamKey(ENTRY_QUEUE_KEY_NAME));
-//
-//				// 4) 스트림에서 해당 레코드 삭제
-//				redisTemplate.opsForZSet().remove(key,
-//					objectMapper.writeValueAsString(Map.of("userId", userId)));
-//				redisTemplate.opsForHash().delete("WAITING_QUEUE_RECORD:" + eventId.toString(), userId.toString());
-//
-//				hashOps.delete(WAITING_QUEUE_IN_USER_RECORD_KEY_NAME + ":" + eventId.toString(),
-//					userId.toString());
-//			}
-//		}
-//	}
-//}
-
-//
-// Set<String> keys = redisTemplate.keys(RedisConfig.ENTRY_QUEUE_COUNT_KEY_NAME + ":*");
-//
-// Long count = Long.parseLong(Objects.requireNonNull(redisTemplate.opsForValue()
-// 	.get(RedisConfig.ENTRY_QUEUE_COUNT_KEY_NAME)).toString());
-// // 갯수만큼 waiting queue에서 가져옴
-// List<MapRecord<String, Object, Object>> promoteTarget = redisTemplate.opsForStream()
-// 	.read(Consumer.from(
-// 			RedisConfig.WAITING_QUEUE_GROUP_NAME, RedisConfig.WAITING_QUEUE_CONSUMER_NAME),
-// 		StreamReadOptions.empty().count(count), StreamOffset.create(
-// 			RedisConfig.WAITING_QUEUE_KEY_NAME, ReadOffset.lastConsumed()
-// 		));
-//
-// assert promoteTarget != null;
-// promoteTarget.forEach(
-// 	record -> {
-// 		// waiting queue message에서 userId, eventId, instanceId 추출
-// 		Long userId = Long.parseLong(record.getValue().get("userId").toString());
-// 		Long eventId = Long.parseLong(record.getValue().get("eventId").toString());
-// 		String instanceId = String.valueOf(record.getValue().get("instanceId"));
-//
-// 		// entry queue message를 생성
-// 		redisTemplate.opsForStream()
-// 			.add(StreamRecords.mapBacked(
-// 				Map.of("userId", userId, "eventId", eventId, "instanceId", instanceId)
-// 			).withStreamKey(RedisConfig.ENTRY_QUEUE_KEY_NAME));
-//
-// 		// waiting queue에서 메시지를 consume했음을 알림 (ack)
-// 		redisTemplate.opsForStream()
-// 			.acknowledge(RedisConfig.WAITING_QUEUE_KEY_NAME, RedisConfig.WAITING_QUEUE_GROUP_NAME,
-// 				record.getId());
-// 		// waiting queue에서 consume한 메시지를 삭제
-// 		redisTemplate.opsForStream()
-// 			.delete(RedisConfig.WAITING_QUEUE_KEY_NAME, record.getId());
-//
-// 		// WAITING_USER_ID에서 삭제
-// 		redisTemplate.opsForHash()
-// 			.delete(RedisConfig.WAITING_QUEUE_IN_USER_RECORD_KEY_NAME + ":" + eventId, userId.toString());
-// 	}
-// );

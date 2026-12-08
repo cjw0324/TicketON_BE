@@ -1,4 +1,6 @@
-# 유량 제어 — AIMD 도입 트러블슈팅 기록
+# 유량 제어 트러블슈팅 기록 (1): AIMD 도입
+
+> 이 문서는 당시의 설계 기록이다. 이후 AIMD는 main-server의 Prometheus 지표(CPU, 힙, P99, DB 커넥션 풀)를 기반으로 한 5단계 제어로 교체했다. 혼잡 지표 `HLEN(ENTRY_TOKEN)`이 main-server의 실제 부하를 나타내지 못한다는 점이 이유였고, 자세한 내용은 [2편](트러블슈팅_유량제어_Prometheus.md)에 정리했다. 아래 6절의 `ENTRY_QUEUE_COUNT` 초기화 경합 해결(`putIfAbsent`)은 현재 코드에도 그대로 남아 있다.
 
 ## 1. 문제 인식: 대기열이 트래픽 스파이크를 막지 못한다
 

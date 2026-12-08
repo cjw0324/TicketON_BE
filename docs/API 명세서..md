@@ -2,320 +2,54 @@
 
 ## 1. 사용자 관련 API
 
-### **회원가입 (POST /api/v1/users/signup)**
+### 인증 방식
 
-- **설명**: 신규 사용자 계정을 생성합니다.
-- **요청 예시 (JSON):**
+- 로그인은 구글 OIDC 하나다. 이메일 회원가입, 이메일 인증, 카카오 로그인, 리프레시 토큰, 회원탈퇴 API는 삭제했다.
+- 로그인에 성공하면 main-server가 자체 JWT(HS256, `sub` = userId, `role` 클레임, 만료 1일)를 `accessToken` 쿠키(HttpOnly, SameSite=Lax)로 발급한다.
+- 이후 요청은 쿠키 또는 `Authorization: Bearer` 헤더로 인증한다. main-server와 queue-server가 같은 방식으로 검증한다.
+- 토큰이 없거나 만료되면 보호된 API는 401을 응답한다. 다시 구글 로그인을 하면 된다.
+- 역할(`ROLE_USER`, `ROLE_MANAGER`, `ROLE_ADMIN`)은 관리자 화면에서 바꾸며, 다시 로그인해야 토큰에 반영된다.
 
-    ```json
-    {
-      "email": "user@example.com",
-      "password": "password123",
-      "name": "홍길동",
-      "age": 23,
-      "sex": "MALE",
-      "phoneNum": "010-1234-5678",
-      "location": "Seoul"
-    }
-    ```
+### **구글 로그인 시작 (GET /oauth2/authorization/google)**
 
-- **응답 예시 (성공)**:
+- **설명**: 구글 로그인 페이지로 302 이동한다. Spring Security가 state와 nonce를 만들어 로그인 왕복 동안만 보관한다.
+- **인증**: 아니오
 
-    ```json
-    {
-      "code": 200,
-      "msg": "회원가입 성공",
-      "data": {
-        "id": 1,
-        "email": "user@example.com",
-        "name": "홍길동",
-        "age": 23,
-        "sex": "MALE",
-        "phoneNum": "010-1234-5678",
-        "location": "Seoul",
-        "createdAt": "2025-04-24T10:00:00"
-      }
-    }
-    ```
+### **구글 로그인 콜백 (GET /auth/google/callback)**
 
-- **응답 예시 (에러)**: (중복된 이메일)
-
-    ```json
-    {
-      "code": 409,
-      "msg": "이미 존재하는 이메일입니다.",
-      "data": null
-    }
-    ```
-
-- body 데이터 누락
-
-    ```json
-    {
-    	"code": 400,
-    	"msg": "필수 데이터가 누락되었습니다.",
-    	"data": null
-    }
-    ```
-
-- body 데이터 형식 잘못됨
-
-    ```json
-    {
-    	"code": 400,
-    	"msg": "데이터 형식이 잘못되었습니다.",
-    	"data": null
-    }
-    ```
-
-- **인증**: 필요 없음
-
----
-
-### **이메일 인증 코드 발송 (POST /api/v1/email/send)**
-
-- **설명**: 회원가입을 위한 이메일 인증 코드를 발송합니다. 6자리 숫자로 구성된 인증 코드가 이메일로 전송됩니다.
-- **요청 헤더**:
-
-    ```
-    Content-Type: application/json
-    ```
-
-- **요청 본문**:
-
-    ```json
-    {
-        "mail": "example@gmail.com"
-    }
-    ```
-
-- **응답 예시 (성공)**:
-
-    ```json
-    {
-        "code": "200-SUCCESS",
-        "msg": "인증코드가 발송되었습니다."
-    }
-    ```
-
-- **응답 예시 (에러)**:
-
-    ```json
-    {
-        "code": 500,
-        "msg": "이메일 발송에 실패했습니다."
-    }
-    ```
-
-- **참고사항**:
-    - 인증 코드는 30분간 유효합니다.
-    - 동일한 이메일로 재요청 시 이전 인증 코드는 무효화됩니다.
-
-### **이메일 인증 코드 검증 (POST /api/v1/email/verify)**
-
-- **설명**: 발송된 이메일 인증 코드의 유효성을 검증합니다.
-- **요청 헤더**:
-
-    ```
-    Content-Type: application/json
-    ```
-
-- **요청 본문**:
-
-    ```json
-    {
-        "mail": "example@gmail.com",
-        "verifyCode": "123456"
-    }
-    ```
-
-- **응답 예시 (성공)**:
-
-    ```json
-    {
-        "code": "200-SUCCESS",
-        "msg": "인증이 완료되었습니다."
-    }
-    ```
-
-- **응답 예시 (에러)**:
-
-    ```json
-    {
-        "code": "400-BAD_REQUEST",
-        "msg": "인증에 실패했습니다."
-    }
-    ```
-
-- **참고사항**:
-    - 인증 코드는 숫자로만 구성된 6자리입니다.
-    - 인증 시도는 코드가 만료되기 전까지 제한 없이 가능합니다.
-    - 인증 성공 후에는 해당 인증 코드는 더 이상 사용할 수 없습니다.
-
-### **제한사항**
-
-- 이메일 형식이 올바르지 않은 경우 요청이 거부됩니다.
-- 인증 코드는 30분 후 만료됩니다.
-- 동일한 이메일에 대해 새로운 인증 코드 요청 시 이전 코드는 무효화됩니다.
-- Redis를 사용하여 인증 코드를 관리합니다.
-
-[개선 사항]
-
-1. 인증 시도 회수 제한
-2. 인증 코드 만료 시간 및 남은 시간 반환
-3. 재시도 매커니즘 추가 및 비동기 처리
-4. 유효성 검사
-
----
-
-### **로그인 (POST /api/v1/users/login)**
-
-- **설명**: 이메일과 비밀번호로 로그인하여 JWT 토큰을 발급받습니다.
-- **요청 예시 (JSON)**:
-
-    ```json
-    {
-      "email": "user@example.com",
-      "password": "password123"
-    }
-    ```
-
-- **응답 예시 (성공)**:
-- header
-
-    ```json
-    Set-Cookie: accessToken=<access-token>; HttpOnly; Path=/; Secure; SameSite=None
-    Set-Cookie: refreshToken=<refresh-token>; HttpOnly; Path=/auth/refresh; Secure; SameSite=None
-    Content-Type: application/json
-    ```
-
-- body
-
-    ```json
-    {
-      "code": 200,
-      "msg": "로그인 성공",
-      "data": {
-    	  "tokenType": "Bearer",
-        "accessToken": "<access-token>",
-        "refreshToken": "<refresh-token>"
-      }
-    }
-    ```
-
-- **응답 예시 (에러)**: (인증 실패 - 비밀번호 오류)
-
-    ```json
-    {
-      "code": 401,
-      "msg": "이메일 또는 비밀번호가 올바르지 않습니다. 다시 확인해 주세요.",
-      "data": null
-    }
-    ```
-
----
-
-### OAuth 로그인 ( 추가 필요 )
-
----
-
----
-
-### **토큰 재발급 (POST /api/v1/users/refresh)**
-
-- **설명**: Refresh Token을 사용하여 새로운 Access Token을 발급받습니다.
-- **요청 예시**: 쿠키에 refreshToken 전달
-- **응답 예시(성공)**
-
-    ```json
-    {
-    	"code": 200,
-    	"msg": "토큰 재발급 성공",
-    	"data": {
-    			"tokenType": "Bearer",
-    			"accessToken": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9..."
-    		}
-    }
-    ```
-
-- **응답 예시 (에러)**: (유효하지 않은 Refresh Token)
-
-    ```json
-    {
-    	"code": 401,
-    	"msg": "유효하지 않은 Refresh Token입니다.",
-    	"data": null
-    }
-    ```
-
----
+- **설명**: 구글이 돌려보내는 주소다. Spring Security가 code를 ID 토큰으로 교환하고 서명, iss, aud, exp, nonce를 검증한 뒤 `GoogleLoginHandler`가 처리한다.
+  - 이메일 미인증 구글 계정이면 거부한다.
+  - `google_sub`로 사용자를 조회하고, 없으면 `ROLE_USER`로 가입시킨다.
+  - JWT를 `accessToken` 쿠키로 발급한다.
+- **응답**:
+  - 성공: 302 `{프론트 주소}/auth/callback` (Set-Cookie: accessToken)
+  - 실패: 302 `{프론트 주소}/auth?error=login_failed`
+  - 이메일 미인증: 302 `{프론트 주소}/auth?error=email_not_verified`
+- **인증**: 아니오
 
 ### **로그아웃 (POST /api/v1/users/logout)**
 
-- **설명**: 클라이언트에서 JWT 토큰을 무효화하고 로그아웃합니다. (필요 시 서버에서 토큰 블랙리스트 처리)
-- **요청 예시**: 쿠키에 accessToken, refreshToken 전달
+- **설명**: `accessToken` 쿠키를 삭제한다. 서버에 토큰 상태를 저장하지 않으므로, 쿠키 밖으로 복사된 토큰은 만료 시각까지 유효하다.
 - **응답 예시 (성공)**:
 
     ```json
     {
-      "code": 200,
+      "code": "200-SUCCESS",
       "msg": "로그아웃 성공",
       "data": null
     }
     ```
 
-- **응답 예시 (에러)**: (인증 토큰 없음)
-
-    ```json
-    {
-      "code": 401,
-      "msg": "인증 정보가 필요합니다.",
-      "data": null
-    }
-    ```
-
-- **인증**: 예
-
----
-
-### **회원탈퇴 (DELETE /api/v1/users/me)**
-
-- **설명**: 로그인한 사용자의 계정을 삭제합니다.(유예기간 X)
-- **요청 예시**: 쿠키에 accessToken, refreshToken 추가
-- **응답 예시 (성공)**:
-
-    ```json
-    {
-      "code": 200,
-      "msg": "회원 탈퇴 성공",
-      "data": null
-    }
-    ```
-
-- **응답 예시 (에러)**: (인증 실패)
-
-    ```json
-    {
-      "code": 401,
-      "msg": "인증 정보가 필요합니다.",
-      "data": null
-    }
-    
-    ```
-
-- **인증**: 예
-
----
+- **인증**: 아니오
 
 ### **프로필 조회 (GET /api/v1/users/me)**
 
-- **설명**: 로그인한 사용자의 프로필 정보를 조회합니다.
-- **요청 예시**:  쿠키에 accessToken, refreshToken 추가
+- **설명**: 로그인한 사용자의 프로필을 조회한다.
 - **응답 예시 (성공)**:
 
     ```json
     {
-      "code": 200,
+      "code": "200-SUCCESS",
       "msg": "프로필 조회 성공",
       "data": {
         "id": 1,
@@ -325,88 +59,41 @@
         "age": 23,
         "phoneNum": "010-1234-5678",
         "location": "Seoul",
-        "role": "USER",
-        "createdAt": "2025-04-24T10:00:00",
-        "modifiedAt": "2025-04-24T12:30:00"
+        "role": "ROLE_USER",
+        "createdAt": "2026-12-09T10:00:00",
+        "modifiedAt": "2026-12-09T12:30:00"
       }
     }
     ```
 
-- **응답 예시 (에러)**: (토큰 만료)
-
-    ```json
-    {
-      "code": 401,
-      "msg": "토큰이 만료되었습니다. 다시 로그인해주세요.",
-      "data": null
-    }
-    ```
-
+  처음 로그인한 사용자는 `sex`, `age`, `phoneNum`, `location`이 `null`이다.
+- **응답 예시 (에러)**: 401 (토큰 없음 또는 만료)
 - **인증**: 예
-
----
 
 ### **프로필 수정 (PUT /api/v1/users/me)**
 
-- **설명**: 로그인한 사용자의 프로필 정보를 수정합니다. (이메일 변경 불가 또는 별도 인증 필요)
-- **요청 예시**:  쿠키에 accessToken, refreshToken 추가
+- **설명**: 이름, 나이, 성별, 연락처, 주소를 수정한다. 이메일은 구글 계정 값을 따르므로 수정할 수 없다.
 - **요청 예시 (JSON)**:
 
     ```json
     {
       "name": "홍길동",
-      "password": "aesfaefaef",
+      "age": 23,
+      "sex": "MALE",
       "phoneNum": "010-8765-4321",
       "location": "Busan"
     }
     ```
 
-- **응답 예시 (성공)**:
-
-    ```json
-    {
-      "code": 200,
-      "msg": "프로필 수정 성공",
-      "data": {
-        "id": 1,
-        "email": "user@example.com",
-        "name": "홍길동",
-        "sex": "MALE",
-        "age": 23,
-        "phoneNum": "010-8765-4321",
-        "location": "Busan",
-        "role": "USER",
-        "modifiedAt": "2025-04-24T13:00:00"
-      }
-    }
-    ```
-
-- **응답 예시 (에러)**: (잘못된 요청 - 필드 오류)
-
-    ```json
-    {
-      "code": 400,
-      "msg": "입력 값이 유효하지 않습니다.",
-      "data": null
-    }
-    ```
-
-- 인증 오류
-
-    ```json
-    {
-      "code": 401,
-      "msg": "인증이 필요합니다.",
-      "data": null
-    }
-    ```
-
+  - `name`: 2~50자, `location`: 2~100자, `phoneNum`: `010-1234-5678` 형식
+- **응답 예시 (성공)**: 프로필 조회와 같은 형식, `msg`는 "프로필 수정 성공"
+- **응답 예시 (에러)**: 400 (입력 값 오류), 401 (인증 필요)
 - **인증**: 예
 
 ### **유저 환불 (POST /api/v1/payments/{paymentKey}/cancel)**
 
 - **설명**: 승인된 결제를 paymentKey로 취소합니다. 취소 이유를 cancelReason에 추가해야 합니다.
-- 쿠키에 accessToken, refreshToken 추가
+- 쿠키에 accessToken 포함
 - **요청 예시 (JSON)**:
 
     ```json
@@ -555,117 +242,75 @@
 
 ## 3. 티켓 구매 및 결제 API
 
-유저 티켓 구매 페이지 진입 → producer로 유저가 대기열에 들어옴 메시지 생성 → 대기열 서비스가 이 메시지를 consume해서 대기열에 유저를 추가 → 대기열 서비스에서 유저를 빼 → producer로
-유저가 빠짐을 나타내는 메시지 생성 → 대기열 해제 알림 서비스에서 consumer로 메시지를 받아서 클라이언트에게 대기열을 빠져나왔음을 알림 → 좌석 선택 → producer로 메시지 생성 → consumer로
-좌석 락 서비스가 메시지를 받아서 락을 검
+### 흐름
 
-```jsx
-[유저
-:
-티켓
-구매
-페이지
-접속
-]
-↓
-[Producer
-:
-queue - enter
-]
-↓ Kafka(topic
-:
-user.queue.enter
-)
-[대기열 서비스 Consumer]
-    ↓ Redis
-Sorted
-Set(queue
-:
-concert123
-)
-↓ 유저
-순서
-확인
-후
-조건
-도달
-시
-    [Producer
-:
-queue - leave
-]
-↓ Kafka(topic
-:
-user.queue.leave
-)
-[알림 서비스 Consumer]
-    ↓ 클라이언트(WebSocket / Push)
-    [좌석
-선택
-페이지
-진입
-]
-↓
-[Producer
-:
-seat - lock - request
-]
-↓ Kafka(topic
-:
-seat.lock
-)
-[좌석 락 서비스 Consumer]
-    ↓ Redis
-Lock
-or
-Lua
+```
+대기열 등록(POST, queue-server)
+  → 2초마다 폴링(GET, queue-server)
+      IN_ENTRY: 순번 표시, 계속 폴링
+      IN_PROGRESS: main-server로 이동
+      EXPIRED: 대기열에서 제거됨 (30초 이상 폴링 없음 또는 입장 후 10분 경과)
+  → 좌석 조회·선택(main-server, ENTRY_TOKEN 확인)
+  → 결제 사전 등록 → 토스 결제 → 결제 승인
 ```
 
-### **대기열 진입 (POST /api/v1/event/{event-id}/tickets/waiting)**
+대기열 API는 queue-server(`:9001`)가 처리하고, `ROLE_USER`만 호출할 수 있다. 응답은 공통 래퍼(`code`, `msg`, `data`) 없이 아래 객체를 그대로 반환한다.
 
-- **설명:** 특정 행사의 티켓을 구매하기 위해 대기열에 로그인한 유저를 진입시킵니다. 이때 클라이언트는 프런트 서버와 웹소켓을 연결해 실시간으로 자신의 대기열 번호를 확인합니다. 웹소켓 연결이 끊어질 경우
-  대기열에서 나오게 됩니다.
-- **응답 예시 (JSON):**
+| 필드 | 설명 |
+|---|---|
+| `eventId` | 행사 ID |
+| `userId` | 사용자 ID |
+| `status` | `IN_ENTRY`(대기 중), `IN_PROGRESS`(입장 가능), `EXPIRED`(대기열에 없음) |
+| `order` | `IN_ENTRY`일 때 남은 순번(1부터), 그 외 `null` |
+| `token` | `IN_PROGRESS`일 때 입장 토큰 값(eventId), 그 외 `null`. 실제 검증은 main-server가 userId로 Redis를 조회한다 |
 
-  대기열 순서를 반환합니다.
+### **대기열 등록 (POST /api/v1/events/{event-id}/tickets/waiting)**
 
-    ```json
-    {
-    	"code": 200,
-    	"msg": "대기열 추가 완료",
-    	"data": {
-    		"order": 123
-    	}
-    }
-    ```
-
-### **대기열 조회 (GET /api/v1/waiting)**
-
-- **설명**: 로그인한 유저의 대기열 번호를 조회합니다.
-- **응답 예시(JSON)**:
+- **설명**: 행사 대기열에 등록한다. 이미 대기 중이거나 입장 가능한 상태면 순번을 유지한 채 현재 상태를 반환한다. 동시에 여러 번 요청해도 처음 받은 순번만 남는다.
+- **응답 예시 (JSON)**:
 
     ```json
     {
-    	"code": 200,
-    	"msg": "대기열 조회 완료",
-    	"data": {
-    		"order": 123,
-    		"status" : "waiting" / "done"
-    	}
+      "eventId": 1,
+      "userId": 4,
+      "status": "IN_ENTRY",
+      "order": 123,
+      "token": null
     }
     ```
 
-### **대기열 취소 (DELETE /api/v1/waiting)**
+- **인증**: 예 (`ROLE_USER`)
 
-- **설명:** 로그인한 유저를 대기열에서 내보냅니다.
-- **응답 예시 (JSON):**
+### **대기열 상태 조회 (GET /api/v1/events/{event-id}/tickets/waiting)**
+
+- **설명**: 폴링용 API. 클라이언트는 2초마다 호출한다. 대기 중이면 마지막 폴링 시각을 갱신하며, 30초 동안 호출이 없으면 대기열에서 제거된다.
+- **응답 예시 (입장 가능)**:
 
     ```json
     {
-    	"code": 200,
-    	"msg": "대기열 삭제 완료"
+      "eventId": 1,
+      "userId": 4,
+      "status": "IN_PROGRESS",
+      "order": null,
+      "token": "1"
     }
     ```
+
+- **응답 예시 (대기열에 없음)**:
+
+    ```json
+    {
+      "eventId": 1,
+      "userId": 4,
+      "status": "EXPIRED",
+      "order": null,
+      "token": null
+    }
+    ```
+
+- **인증**: 예 (`ROLE_USER`)
+
+별도의 대기열 취소 API는 없다. 폴링을 멈추면 30초 뒤 자동으로 제거된다.
 
 ### **좌석 조회 (GET /api/v1/event/{event-id}/seats)**
 
@@ -1942,6 +1587,29 @@ Lua
 
 ---
 
+### **이미지 업로드 (POST /api/v1/images)**
+
+- **설명**: 공연 썸네일을 main-server 디스크에 저장한다. multipart 필드 `file`, 5MB 이하.
+  - 형식은 파일 이름이 아니라 파일 앞부분의 바이트로 판별한다. JPG, PNG, WEBP, GIF, AVIF만 허용하고 HEIC, SVG는 거부한다.
+  - 파일명은 서버가 UUID로 새로 만든다.
+- **응답 예시 (성공)**:
+
+    ```json
+    {
+      "code": "200",
+      "msg": "이미지 업로드 성공",
+      "data": { "url": "https://localhost:3001/api/v1/images/2f1c...e9.png" }
+    }
+    ```
+
+- **응답 예시 (에러)**: 400 (허용하지 않는 형식), 413 (5MB 초과), 401/403 (권한 없음)
+- **인증**: 예 (`ROLE_MANAGER`, `ROLE_ADMIN`)
+
+### **이미지 조회 (GET /api/v1/images/{uuid}.{ext})**
+
+- **설명**: 업로드한 이미지를 반환한다. 파일 내용이 바뀌지 않으므로 1년 캐시를 건다. 없는 파일은 404.
+- **인증**: 아니오
+
 ## 7. 후순위
 
 ### 좋아요 토글( PUT /api/v1/events/{event-id}/like )
@@ -2045,77 +1713,13 @@ Lua
 
 운영자 기능 API
 
-### 운영자 회원가입 ( POST /api/v1/admin)
+운영자도 같은 구글 로그인을 쓰며, `ROLE_ADMIN` 계정이면 관리자 화면(main-server `/admin`, Thymeleaf)에 들어갈 수 있다. 운영자 전용 회원가입·로그인 API는 삭제했다.
 
-- **설명:** 운영자를 새로 등록합니다.
-- **요청 예시**:
+### 사용자 역할 변경 (PUT /admin/api/users/{userId}/role)
 
-    ```json
-    {
-      "email": "user@example.com",
-      "password": "password123",
-      "name": "홍길동",
-      "age": 23,
-      "sex": "MALE",
-      "phoneNum": "010-1234-5678",
-      "location": "Seoul"
-    }
-    ```
-
-- **응답 예시 (성공):**
-
-    ```json
-    {
-      "code": 200,
-      "msg": "회원가입 성공",
-      "data": {
-        "id": 1,
-        "email": "user@example.com",
-        "name": "홍길동",
-        "age": 23,
-        "sex": "MALE",
-        "phoneNum": "010-1234-5678",
-        "location": "Seoul",
-        "role": "ADMIN",
-        "createdAt": "2025-04-24T10:00:00"
-      }
-    }
-    
-    ```
-
-### 운영자 로그인( POST /api/v1/admin/login
-
-- **설명:** 운영자가 로그인합니다.
-- **요청 예시**:
-
-    ```json
-    {
-      "email": "user@example.com",
-      "password": "password123"
-      
-    }
-    ```
-
-- **응답 예시 (성공):**
-
-    ```json
-    {
-      "code": 200,
-      "msg": "로그인 성공",
-      "data": {
-        "id": 1,
-        "email": "user@example.com",
-        "name": "홍길동",
-        "age": 23,
-        "sex": "MALE",
-        "phoneNum": "010-1234-5678",
-        "location": "Seoul",
-        "role": "ADMIN",
-        "createdAt": "2025-04-24T10:00:00"
-      }
-    }
-    
-    ```
+- **설명**: 관리자 화면에서 사용자 역할을 바꾼다. 바뀐 역할은 해당 사용자가 다시 로그인해야 토큰에 반영된다.
+- **요청 예시 (JSON)**: `{ "role": "MANAGER" }` (`USER`, `MANAGER`, `ADMIN` 중 하나)
+- **인증**: 예 (`ROLE_ADMIN`)
 
 ### **사용자 목록 조회 (GET /api/v1/admin/users)**
 

@@ -126,7 +126,7 @@ public class QueryDslCommonEventRepository implements CommonEventRepository {
 			.where(
 				Expressions.allOf(
 					filterDeletedFalseExpression(event),
-					event.information.title.like("%" + keyword + "%")
+					event.information.title.likeIgnoreCase("%" + keyword + "%")
 				)
 			)
 			.orderBy(event.createdAt.desc())
@@ -139,7 +139,7 @@ public class QueryDslCommonEventRepository implements CommonEventRepository {
 			.where(
 				Expressions.allOf(
 					filterDeletedFalseExpression(event),
-					event.information.title.like("%" + keyword + "%")
+					event.information.title.likeIgnoreCase("%" + keyword + "%")
 				)
 			)
 			.groupBy(event.eventId)
@@ -186,7 +186,7 @@ public class QueryDslCommonEventRepository implements CommonEventRepository {
 					filter.getBetweenDateQuery(),
 					filterDeletedFalseExpression(event),
 					filter.getCostRangeQuery(event),
-					event.information.title.like("%" + keyword + "%")
+					event.information.title.likeIgnoreCase("%" + keyword + "%")
 
 				)
 			)
@@ -205,7 +205,7 @@ public class QueryDslCommonEventRepository implements CommonEventRepository {
 					filter.getBetweenDateQuery(),
 					filterDeletedFalseExpression(event),
 					filter.getCostRangeQuery(event),
-					event.information.title.like("%" + keyword + "%")
+					event.information.title.likeIgnoreCase("%" + keyword + "%")
 				)
 			)
 			.groupBy(event.eventId)

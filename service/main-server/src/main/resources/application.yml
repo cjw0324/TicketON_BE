@@ -7,6 +7,21 @@ server:
       enabled: true
 
 spring:
+  # 구글 OIDC 로그인. client-id/secret은 application-secret.yml
+  # 리디렉션 URI는 Google Cloud에 등록한 값과 정확히 같아야 한다 (로컬: https://localhost:3001/auth/google/callback, Vite가 main-server로 프록시)
+  security:
+    oauth2:
+      client:
+        registration:
+          google:
+            client-id: ON_SECRET
+            client-secret: ON_SECRET
+            scope: openid, profile, email
+            redirect-uri: ${app.frontend-url}/auth/google/callback
+  servlet:
+    multipart:
+      max-file-size: 5MB
+      max-request-size: 5MB
   profiles:
     active: dev
     include: secret
@@ -15,38 +30,21 @@ spring:
       port: 6379
       host: localhost
   datasource:
-    url: jdbc:mysql://localhost:3306/ticketone?rewriteBatchedStatements=true
-    username: ON_SECRET
-    password: ON_SECRET
+    url: ${DB_URL:jdbc:postgresql://localhost:5432/ticketone?reWriteBatchedInserts=true}
+    username: ${DB_USERNAME:ticketon}
+    password: ${DB_PASSWORD:ticketon}
     hikari:
       auto-commit: false
-    driver-class-name: com.mysql.cj.jdbc.Driver
+    driver-class-name: org.postgresql.Driver
   jpa:
     hibernate:
       ddl-auto: update
     properties:
       hibernate:
         default_batch_fetch_size: 100
-        dialect: org.hibernate.dialect.MySQL8Dialect
         jdbc:
           batch_size: 50
     open-in-view: false
-  mail:
-    host: smtp.gmail.com
-    port: 587
-    username: ON_SECRET
-    password: ON_SECRET
-    properties:
-      mail:
-        smtp:
-          auth: true
-          starttls:
-            enable: true
-            required: true
-          connectiontimeout: 5000
-          timeout: 5000
-          writetimeout: 5000
-      auth-code-expiration-millis: 180000  # 30 * 60 * 100 == 3분
   batch:
     job:
       enabled: false   # 서버 시작 시 자동 배치 job 실행 방지
@@ -57,13 +55,25 @@ spring:
   jackson:
     time-zone: Asia/Seoul
 
+# 프론트엔드 주소. 구글 로그인 후 돌아갈 곳이자 OIDC 리디렉션 URI의 앞부분
+app:
+  frontend-url: ${FRONTEND_URL:https://localhost:3001}
+
+# 업로드 이미지 로컬 저장소
+storage:
+  local:
+    dir: ${STORAGE_LOCAL_DIR:./uploads}
+    # 이미지 URL 앞부분. 브라우저가 /api/v1/images/** 를 main-server로 보낼 수 있는 주소여야 한다.
+    # 로컬 기본값은 프론트 개발 서버(Vite가 /api를 main-server로 프록시)라서 https 페이지에서도 혼합 콘텐츠 없이 열린다.
+    public-base-url: ${STORAGE_PUBLIC_BASE_URL:https://localhost:3001}
+
 payment:
   toss:
     secret-key: ON_SECRET
     api-url: https://api.tosspayments.com/v1/payments
 # JWT Configuration
 jwt:
-  expiration: 86400000
+  expiration: 86400000  # 자체 액세스 토큰 유효기간 (1일). 리프레시 토큰은 없고 만료되면 다시 구글 로그인
 
 # Cookie Configuration
 cookie:
@@ -82,32 +92,6 @@ cors:
     - https://login.aleph.kr
     - http://login.aleph.kr
 
-sns:
-  google:
-    url: https://accounts.google.com/o/oauth2/v2/auth # 고정값
-    client:
-      id: ON_SECRET
-      secret: ON_SECRET
-    callback:
-      url: https://localhost:3001/auth/google/callback # 유저 설정에 따라 변경 가능 (Redirect URI)
-    token:
-      url: https://oauth2.googleapis.com/token # 고정값
-  kakao:
-    url: https://kauth.kakao.com/oauth/authorize # 고정값
-    client:
-      id: ON_SECRET
-      secret: ON_SECRET
-    callback:
-      url: https://localhost:3001/auth/kakao/callback # 유저 설정에 따라 변경 가능 (Redirect URI)
-    token:
-      url: https://kauth.kakao.com/oauth/token # 고정값
-
-# 허용된 리다이렉트 도메인 설정
-allowed:
-  redirect:
-    domains: localhost:3001,localhost:9000,code-bug.vercel.app
-
-
 management:
   endpoints:
     web:
@@ -117,3 +101,8 @@ management:
     metrics:
       export:
         enabled: true
+  metrics:
+    distribution:
+      # 대기열(message-dispatcher)이 P99를 계산할 수 있도록 응답시간 히스토그램 버킷 노출
+      percentiles-histogram:
+        http.server.requests: true

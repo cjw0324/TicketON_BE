@@ -14,6 +14,8 @@ import org.springframework.web.bind.MissingServletRequestParameterException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
+import org.springframework.web.multipart.MaxUploadSizeExceededException;
+import org.springframework.web.servlet.resource.NoResourceFoundException;
 
 import jakarta.validation.ConstraintViolationException;
 import lombok.extern.slf4j.Slf4j;
@@ -167,6 +169,20 @@ public class GlobalExceptionHandler {
 	 * @param e 예외 객체
 	 * @return API 응답
 	 */
+	/** 없는 정적 리소스(업로드 이미지 등) 요청 */
+	@ExceptionHandler(NoResourceFoundException.class)
+	public ResponseEntity<RsData<Object>> handleNoResourceFound(NoResourceFoundException e) {
+		return ResponseEntity.status(HttpStatus.NOT_FOUND)
+			.body(new RsData<>("404-NOT_FOUND", "요청한 리소스를 찾을 수 없습니다."));
+	}
+
+	/** spring.servlet.multipart.max-file-size 초과 */
+	@ExceptionHandler(MaxUploadSizeExceededException.class)
+	public ResponseEntity<RsData<Object>> handleMaxUploadSize(MaxUploadSizeExceededException e) {
+		return ResponseEntity.status(HttpStatus.PAYLOAD_TOO_LARGE)
+			.body(new RsData<>("413-PAYLOAD_TOO_LARGE", "5MB 이하 파일만 업로드할 수 있습니다."));
+	}
+
 	@ExceptionHandler(Exception.class)
 	public ResponseEntity<RsData<Object>> handleAllExceptions(Exception e) {
 		e.printStackTrace();

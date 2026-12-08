@@ -50,3 +50,6 @@ application-secret.yml.DEFAULT
 ./cursor/*
 ./cursor/rules/*
 ./cursor/rules/java.mdc
+
+### 로컬 업로드 이미지 ###
+uploads/

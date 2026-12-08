@@ -6,85 +6,64 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title th:text="${title} + ' - 관리자 대시보드'">관리자 대시보드</title>
-    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0-alpha1/dist/css/bootstrap.min.css" rel="stylesheet">
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/static/pretendard.min.css">
+    <script>document.documentElement.setAttribute('data-bs-theme', 'dark'); document.documentElement.lang = 'ko';</script>
+    <style>
+        /* TicketOn 고객 화면과 같은 어두운 무대 톤. Bootstrap 다크 모드 변수만 덮어쓴다 */
+        [data-bs-theme=dark] {
+            --bs-body-bg: #0e0e0f; --bs-body-color: #f2f0ec;
+            --bs-secondary-color: #8d8a85; --bs-tertiary-bg: #161617; --bs-secondary-bg: #1b1b1d;
+            --bs-border-color: rgb(242 240 236 / 0.08);
+            --bs-primary: #f2804f; --bs-primary-rgb: 242,128,79; --bs-link-color: #f2804f; --bs-link-hover-color: #f59a72;
+            --bs-body-font-family: Pretendard, -apple-system, system-ui, sans-serif;
+            --bs-border-radius: 10px; --bs-border-radius-lg: 14px;
+        }
+        body { font-feature-settings: "tnum"; word-break: keep-all; }
+        .table > :not(caption) > * > * { vertical-align: middle; padding: 12px 8px; }
+        .btn-outline-primary { --bs-btn-color:#f2804f; --bs-btn-border-color:rgb(242 128 79 / .5); --bs-btn-hover-bg:#f2804f; --bs-btn-hover-border-color:#f2804f; --bs-btn-hover-color:#160d08; }
+        a.text-decoration-none .card { transition: border-color .15s; }
+        a.text-decoration-none .card:hover { border-color: rgb(242 240 236 / 0.18); }
+        .bg-white, .bg-light, .card-header { background-color: var(--bs-tertiary-bg) !important; }
+        .text-muted { color: var(--bs-secondary-color) !important; }
+        .btn-primary { --bs-btn-bg:#f2804f; --bs-btn-border-color:#f2804f; --bs-btn-color:#160d08; --bs-btn-hover-bg:#f59a72; --bs-btn-hover-border-color:#f59a72; --bs-btn-hover-color:#160d08; --bs-btn-active-bg:#e0703f; --bs-btn-active-border-color:#e0703f; }
+        .btn-dark { --bs-btn-bg:#f2f0ec; --bs-btn-color:#0e0e0f; --bs-btn-border-color:#f2f0ec; --bs-btn-hover-bg:#ffffff; --bs-btn-hover-color:#0e0e0f; }
+        .badge.bg-primary { color:#160d08; }
+        .table { --bs-table-bg: transparent; --bs-table-border-color: var(--bs-border-color); --bs-table-hover-bg: rgb(242 240 236 / 0.03); }
+        .table thead th { color: var(--bs-secondary-color); font-weight: 500; font-size: .875rem; }
+        .form-control, .form-select { background-color: var(--bs-secondary-bg); border-color: rgb(242 240 236 / 0.12); }
+        .form-control:focus, .form-select:focus { border-color: #f2804f; box-shadow: 0 0 0 3px rgb(242 128 79 / 0.25); }
+    </style>
     <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.10.3/font/bootstrap-icons.css">
     <style>
-        body {
-            background-color: #f8f9fa;
-        }
-        .sidebar {
-            height: 100vh;
-            position: fixed;
-            top: 0;
-            left: 0;
-            width: 250px;
-            background-color: #343a40;
-            padding-top: 20px;
-            z-index: 999;
-        }
-        .sidebar .nav-link {
-            color: rgba(255, 255, 255, 0.75);
-            padding: 0.7rem 1rem;
-        }
-        .sidebar .nav-link:hover {
-            color: #fff;
-        }
-        .sidebar .nav-link.active {
-            color: #fff;
-            background-color: rgba(255, 255, 255, 0.1);
-        }
-        .sidebar .nav-link i {
-            margin-right: 10px;
-        }
-        .content {
-            margin-left: 250px;
-            padding: 20px;
-        }
-        .dashboard-header {
-            background-color: #fff;
-            padding: 15px 20px;
-            margin-bottom: 20px;
-            border-radius: 5px;
-            box-shadow: 0 0.125rem 0.25rem rgba(0, 0, 0, 0.075);
-        }
-        .card {
-            border: none;
-            border-radius: 10px;
-            box-shadow: 0 0.125rem 0.25rem rgba(0, 0, 0, 0.075);
-            margin-bottom: 20px;
-            transition: transform 0.3s;
-        }
-        .card:hover {
-            transform: translateY(-5px);
-        }
-        .card-icon {
-            font-size: 2rem;
-            padding: 20px;
-            border-radius: 50%;
-            background-color: rgba(13, 110, 253, 0.1);
-            color: #0d6efd;
-            margin-bottom: 15px;
-        }
-        .logout-btn {
-            position: absolute;
-            bottom: 20px;
-            width: calc(100% - 32px);
-            margin: 0 16px;
-        }
-        .brand {
-            color: white;
-            text-align: center;
-            padding: 10px 0 30px;
-            font-size: 1.5rem;
-            font-weight: bold;
-        }
+        .sidebar { height: 100vh; position: fixed; top: 0; left: 0; width: 248px; background-color: #0a0a0b;
+            border-right: 1px solid var(--bs-border-color); padding: 20px 12px; z-index: 999; display: flex; flex-direction: column; }
+        .sidebar .nav { gap: 2px; }
+        .sidebar .nav-link { color: var(--bs-secondary-color); height: 36px; display: flex; align-items: center; gap: 10px;
+            padding: 0 12px; border-radius: 8px; font-size: .9375rem; transition: color .15s, background-color .15s; }
+        .sidebar .nav-link i { width: 18px; font-size: 16px; }
+        .sidebar .nav-link:hover { color: var(--bs-body-color); }
+        .sidebar .nav-link.active { color: var(--bs-body-color); background-color: #1f1f21; box-shadow: inset 0 0 0 1px var(--bs-border-color); }
+        .sidebar .nav-link.disabled { opacity: .4; }
+        .logout-btn { margin-top: auto; }
+        .brand { display: flex; align-items: center; gap: 8px; color: var(--bs-body-color); padding: 4px 12px 24px; font-size: 1.0625rem; font-weight: 600; }
+        .brand-mark { width: 20px; height: 14px; border-radius: 3px; background: #f2804f; }
+        .brand small { color: var(--bs-secondary-color); font-weight: 400; font-size: .8125rem; }
+        .content { margin-left: 248px; padding: 32px; max-width: 1440px; }
+        .dashboard-header { background: none; padding: 0; margin-bottom: 24px; }
+        .dashboard-header h1, .dashboard-header h2, .dashboard-header h3 { font-weight: 600; letter-spacing: -0.02em; }
+        .card { background-color: var(--bs-tertiary-bg); border: 1px solid var(--bs-border-color); border-radius: 14px; margin-bottom: 20px; }
+        .card-header { border-bottom: 1px solid var(--bs-border-color); border-radius: 14px 14px 0 0 !important; padding: 14px 20px; }
+        .card-header h5, .card-header h6 { font-size: 1rem; font-weight: 600; margin: 0; }
+        .card-icon { font-size: 18px; width: 36px; height: 36px; display: inline-flex; align-items: center; justify-content: center;
+            border-radius: 8px; background-color: #1f1f21; color: var(--bs-secondary-color); margin-bottom: 12px; padding: 0; }
     </style>
 </head>
 
 <!-- 사이드바 조각 -->
 <div th:fragment="sidebar" class="sidebar">
     <div class="brand">
-        <i class="bi bi-shield-lock"></i> Admin
+        <span class="brand-mark"></span> TicketOn <small>관리자</small>
     </div>
     <ul class="nav flex-column">
         <li class="nav-item">
@@ -108,13 +87,8 @@
             </a>
         </li>
         <li class="nav-item">
-            <a class="nav-link" th:classappend="${currentPage == 'inquiries' ? 'active' : ''}" href="#">
+            <a class="nav-link disabled" aria-disabled="true" title="준비 중">
                 <i class="bi bi-chat-left-text"></i> 문의 관리
-            </a>
-        </li>
-        <li class="nav-item">
-            <a class="nav-link" th:classappend="${currentPage == 'settings' ? 'active' : ''}" th:href="@{/admin/settings}">
-                <i class="bi bi-gear"></i> 설정
             </a>
         </li>
         <li class="nav-item">
@@ -123,14 +97,14 @@
             </a>
         </li>
     </ul>
-    <a th:href="@{/admin/logout}" class="btn btn-danger logout-btn">
+    <a th:href="@{/admin/logout}" class="btn btn-outline-secondary btn-sm logout-btn">
         <i class="bi bi-box-arrow-right"></i> 로그아웃
     </a>
 </div>
 
 <!-- 스크립트 조각 -->
 <div th:fragment="scripts">
-    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0-alpha1/dist/js/bootstrap.bundle.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
     <script src="https://code.jquery.com/jquery-3.6.0.min.js"></script>
     <script>
         // 역할 변경 함수

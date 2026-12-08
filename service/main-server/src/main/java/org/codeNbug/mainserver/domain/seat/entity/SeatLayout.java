@@ -6,12 +6,12 @@ import java.util.List;
 import org.codeNbug.mainserver.domain.event.entity.Event;
 
 import jakarta.persistence.CascadeType;
+import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
 import jakarta.persistence.JoinColumn;
-import jakarta.persistence.Lob;
 import jakarta.persistence.OneToMany;
 import jakarta.persistence.OneToOne;
 import lombok.AllArgsConstructor;
@@ -34,7 +34,7 @@ public class SeatLayout {
 	private Long id;
 
 	@Setter
-	@Lob
+	@Column(columnDefinition = "text")
 	private String layout;
 
 	@OneToMany(mappedBy = "layout")

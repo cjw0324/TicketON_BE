@@ -47,7 +47,7 @@ class PurchaseServiceTest {
         void 구매_이력_조회_성공() {
             // given
             Long userId = 1L;
-            List<PaymentStatusEnum> statuses = Arrays.asList(PaymentStatusEnum.DONE, PaymentStatusEnum.EXPIRED);
+            List<PaymentStatusEnum> statuses = Arrays.asList(PaymentStatusEnum.DONE, PaymentStatusEnum.CANCELED, PaymentStatusEnum.EXPIRED);
             List<Purchase> purchases = createTestPurchases();
             Pageable pageable = PageRequest.of(0, 10);
             Page<Purchase> purchasePage = new PageImpl<>(purchases, pageable, purchases.size());
@@ -68,7 +68,7 @@ class PurchaseServiceTest {
         void 구매_이력_없음() {
             // given
             Long userId = 1L;
-            List<PaymentStatusEnum> statuses = Arrays.asList(PaymentStatusEnum.DONE, PaymentStatusEnum.EXPIRED);
+            List<PaymentStatusEnum> statuses = Arrays.asList(PaymentStatusEnum.DONE, PaymentStatusEnum.CANCELED, PaymentStatusEnum.EXPIRED);
             Pageable pageable = PageRequest.of(0, 10);
             Page<Purchase> emptyPage = new PageImpl<>(List.of(), pageable, 0);
 
@@ -162,7 +162,7 @@ class PurchaseServiceTest {
         return User.builder()
                 .userId(1L)
                 .email("test@example.com")
-                .password("encodedPassword")
+                .googleSub("test-" + java.util.UUID.randomUUID())
                 .name("테스트")
                 .age(25)
                 .sex("남성")

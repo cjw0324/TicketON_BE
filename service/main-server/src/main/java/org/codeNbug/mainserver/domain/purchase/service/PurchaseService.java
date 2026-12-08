@@ -231,7 +231,7 @@ public class PurchaseService {
 	public PurchaseHistoryListResponse getPurchaseHistoryList(Long userId, Pageable pageable) {
 		Page<Purchase> purchases = purchaseRepository.findByUserUserIdAndPaymentStatusInOrderByPurchaseDateDesc(
 			userId,
-			List.of(PaymentStatusEnum.DONE, PaymentStatusEnum.EXPIRED),
+			List.of(PaymentStatusEnum.DONE, PaymentStatusEnum.CANCELED, PaymentStatusEnum.EXPIRED),
 			pageable
 		);
 
@@ -311,6 +311,8 @@ public class PurchaseService {
 
 		CanceledPaymentInfo canceledPaymentInfo = tossPaymentService.cancelPayment(paymentKey,
 			request.getCancelReason());
+		purchase.setPaymentStatus(PaymentStatusEnum.CANCELED);
+		purchaseRepository.save(purchase);
 
 		List<Ticket> tickets = ticketRepository.findAllByPurchaseId(purchase.getId());
 		for (Ticket ticket : tickets) {
@@ -411,6 +413,7 @@ public class PurchaseService {
 				purchase.getPaymentUuid(),
 				request.getReason()
 			);
+			purchase.setPaymentStatus(PaymentStatusEnum.CANCELED);
 
 			// 좌석 초기화 및 티켓 삭제
 			List<Ticket> tickets = ticketRepository.findAllByPurchaseId(purchase.getId());

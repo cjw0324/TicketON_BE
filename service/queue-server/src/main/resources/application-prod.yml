@@ -4,7 +4,7 @@ spring:
       port: 6379
       host: env-redis-1
   datasource:
-    url: jdbc:mysql://env-mysql-1:3306/ticketone
+    url: jdbc:postgresql://env-postgres-1:5432/ticketone
     hikari:
       minimum-idle: 10
       connection-timeout: 5000    # 2 s 로 줄여 응답 빨리 실패
