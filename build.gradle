@@ -17,6 +17,9 @@ subprojects {
     group = 'org.codeNbug'
     version = '0.0.1-SNAPSHOT'
 
+    // Boot 3.4.5 기본(1.20.x)은 Docker API 1.32로 접속해 최신 Docker(최소 1.40+)에서 거부됨 (GitHub Actions 러너)
+    ext['testcontainers.version'] = '1.21.4'
+
     java {
         toolchain {
             languageVersion = JavaLanguageVersion.of(21)
