@@ -53,7 +53,7 @@ class EventRegisterServiceTest {
 	@Mock
 	private ManagerEventRepository managerEventRepository;
 
-	// 등록 시 ENTRY_QUEUE_COUNT 초기화 호출(opsForHash().put)만 통과시키면 된다
+	// opsForHash()가 같은 HashOperations mock을 돌려주므로 put 호출을 그대로 검증할 수 있다
 	@Mock(answer = Answers.RETURNS_DEEP_STUBS)
 	private StringRedisTemplate redisTemplate;
 
@@ -118,6 +118,8 @@ class EventRegisterServiceTest {
 		assertNotNull(response);
 		assertEquals("Test Event", response.getTitle());
 		assertEquals("Seoul", response.getLocation());
+		// 대기열 입장 슬롯이 좌석 수로 초기화되어야 승격이 시작된다
+		verify(redisTemplate.opsForHash()).put("ENTRY_QUEUE_COUNT", "1", "100");
 	}
 
 	// 더미 요청 생성 메서드
