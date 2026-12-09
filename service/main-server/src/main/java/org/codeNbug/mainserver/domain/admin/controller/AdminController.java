@@ -43,6 +43,12 @@ public class AdminController {
     @Value("${app.frontend-url}")
     private String frontendUrl;
 
+    /** /admin 으로 들어오면 대시보드로 보낸다 (매핑이 없어 로그인 상태에서 404가 나던 문제) */
+    @GetMapping({"", "/"})
+    public String index() {
+        return "redirect:/admin/dashboard";
+    }
+
     /**
      * 관리자 대시보드 페이지
      */
