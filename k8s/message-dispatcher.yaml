@@ -5,6 +5,9 @@ metadata:
   namespace: ticketone
 spec:
   replicas: 1                          # 단일 인스턴스 (대기열 승격 조정자)
+  strategy:
+    # RollingUpdate는 교체 중 잠깐 2개가 함께 떠서 승격이 두 배로 돈다. 옛 파드를 먼저 내린다
+    type: Recreate
   selector:
     matchLabels:
       app: message-dispatcher
@@ -21,9 +24,15 @@ spec:
         - containerPort: 9002
         env:
         - name: SPRING_DATA_REDIS_HOST
-          value: redis-master
+          value: redis
         - name: CAPACITY_PROMETHEUS_URL
           value: http://prometheus:9090
+        readinessProbe:
+          httpGet:
+            path: /actuator/health/readiness
+            port: 9002
+          initialDelaySeconds: 10
+          periodSeconds: 5
         resources:
           requests:
             cpu: 100m

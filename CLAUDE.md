@@ -149,6 +149,15 @@ S3를 쓰지 않고 main-server 디스크에 저장한다.
 - `storage.local.dir` (기본 `./uploads`, prod/k8s `/app/uploads` PVC), `storage.local.public-base-url` (반환 URL 앞부분. 로컬 기본값 `https://localhost:3001`은 Vite 프록시 경유)
 - 저장소가 파드 로컬 볼륨(RWO)이라 main-server를 여러 대로 늘리면 공유 스토리지가 필요하다
 
+## 로컬 쿠버네티스 (Docker Desktop)
+
+- 이미지: 루트 `Dockerfile` 하나를 `--build-arg MODULE=<모듈>`로 공유한다. `scripts/build-images.sh`가 `main-server:local` 등 3개를 만든다 (`imagePullPolicy: Never`)
+- 비밀값은 이미지에 넣지 않는다 (`.dockerignore`). `scripts/k8s-up.sh`가 로컬 `application-secret.yml`로 `<모듈>-secret`을 만들고 `/app/config`에 마운트한다 (Spring Boot 기본 설정 위치)
+- 실행 프로필은 `prod`. 서비스 주소(`redis`, `postgres`, `main-server`)와 쿠키 도메인 등은 매니페스트의 환경 변수로 덮어쓴다
+- `k8s-up.sh`는 반복 실행해도 된다. `--build`를 주면 이미지를 다시 만들고 파드를 재시작한다. `k8s-down.sh`는 네임스페이스째 지운다 (DB 데이터 포함)
+- main-server, message-dispatcher는 replicas 1 + `Recreate`. 늘릴 수 있는 것은 queue-server뿐이다
+- `k8s/hpa.yaml`, `k8s/ingress.yaml`은 아직 `k8s-up.sh`가 적용하지 않는다 (HPA와 Gateway 전환은 다음 단계)
+
 ## 문서
 
 설계 변경 이력과 이유는 루트의 `트러블슈팅_*.md`에 있다. 구조를 바꾸면 해당 문서와 README의 "이전 버전에서 바뀐 것" 표를 함께 갱신한다.

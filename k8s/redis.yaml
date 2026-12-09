@@ -1,0 +1,43 @@
+# 대기열/입장 토큰/좌석 락의 단일 저장소.
+# shortcut: 로컬 검증용이라 볼륨 없이 띄운다. 파드가 재시작되면 대기열과 ENTRY_QUEUE_COUNT(이벤트별 입장 슬롯)가 사라지므로 운영에선 영속화(AOF)와 복제 필요
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: redis
+  namespace: ticketone
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: redis
+  template:
+    metadata:
+      labels:
+        app: redis
+    spec:
+      containers:
+      - name: redis
+        image: redis:7-alpine
+        ports:
+        - containerPort: 6379
+        readinessProbe:
+          exec:
+            command: ["redis-cli", "ping"]
+          periodSeconds: 5
+        resources:
+          requests:
+            cpu: 100m
+            memory: 128Mi
+          limits:
+            memory: 256Mi
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: redis
+  namespace: ticketone
+spec:
+  selector:
+    app: redis
+  ports:
+  - port: 6379

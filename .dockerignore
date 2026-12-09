@@ -1,0 +1,15 @@
+# 비밀값은 이미지에 넣지 않는다. k8s Secret으로 /app/config에 마운트한다
+**/application-secret.yml
+**/application-secret.yml.*
+**/.env*
+
+# 빌드 산출물, 로컬 데이터
+**/build/
+**/.gradle/
+**/uploads/
+**/node_modules/
+.git/
+.idea/
+k6/
+docs/
+*.md
