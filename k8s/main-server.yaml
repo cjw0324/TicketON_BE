@@ -34,7 +34,7 @@ spec:
         - name: STORAGE_LOCAL_DIR
           value: /app/uploads
         - name: STORAGE_PUBLIC_BASE_URL
-          value: http://localhost      # 브라우저가 접근하는 Gateway 주소
+          value: https://localhost:3001  # 업로드 이미지 URL 앞부분. 지금은 프론트(Vite 프록시) 경유, Gateway 도입 시 변경
         - name: FRONTEND_URL
           value: https://localhost:3001
         - name: COOKIE_DOMAIN
