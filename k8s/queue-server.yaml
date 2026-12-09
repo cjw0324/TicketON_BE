@@ -4,7 +4,7 @@ metadata:
   name: queue-server
   namespace: ticketone
 spec:
-  replicas: 2                          # 초기 2개 인스턴스로 scale out 테스트
+  replicas: 2                          # 상태는 Redis에만 있어 파드 수를 자유롭게 늘릴 수 있다 (HPA는 다음 단계)
   selector:
     matchLabels:
       app: queue-server
@@ -25,11 +25,16 @@ spec:
             fieldRef:
               fieldPath: metadata.name  # Pod 이름을 instance-id로 사용
         - name: SPRING_DATA_REDIS_HOST
-          value: redis-master
+          value: redis
         - name: SPRING_DATASOURCE_URL
           value: jdbc:postgresql://postgres:5432/ticketone
+        # queue-server는 DB를 거의 쓰지 않는다. 파드 수만큼 풀이 늘어나므로 작게 잡는다
+        - name: SPRING_DATASOURCE_HIKARI_MAXIMUM_POOL_SIZE
+          value: "10"
+        - name: SPRING_DATASOURCE_HIKARI_MINIMUM_IDLE
+          value: "2"
         - name: CUSTOM_BACKEND_URL
-          value: http://main-server:9000  # K8s 내 main-server 서비스명
+          value: http://main-server:9000
         readinessProbe:
           httpGet:
             path: /actuator/health/readiness
@@ -44,6 +49,10 @@ spec:
           initialDelaySeconds: 30
           periodSeconds: 10
           failureThreshold: 3
+        volumeMounts:
+        - name: secret
+          mountPath: /app/config
+          readOnly: true
         resources:
           requests:
             cpu: 100m            # HPA 계산 기준 (실제 사용량/100m × 100%)
@@ -51,6 +60,10 @@ spec:
           limits:
             cpu: 1000m
             memory: 1Gi
+      volumes:
+      - name: secret
+        secret:
+          secretName: queue-server-secret
 ---
 apiVersion: v1
 kind: Service
@@ -63,4 +76,3 @@ spec:
   ports:
   - port: 9001
     targetPort: 9001
-  sessionAffinity: None                # NGINX Ingress 쿠키 sticky session으로만 관리

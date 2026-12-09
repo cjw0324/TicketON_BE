@@ -67,6 +67,8 @@
 | 인증 | 이메일·구글·카카오, 리프레시 토큰, 블랙리스트 | 구글 OIDC + JWT 1일 | 경로가 많아 장애 추적이 어려웠고 ID 토큰 검증이 빠져 있었다. 폴링 경로의 Redis 부하를 고려해 세션 대신 JWT 유지 |
 | DB | MySQL | PostgreSQL 16 (Docker) | 로컬·테스트·CI·배포를 같은 엔진으로 통일 |
 | 이미지 | S3 Presigned URL | main-server 로컬 디스크 | 외부 계정 없이 실행. 형식은 파일 시그니처로 판별 |
+| 배포 이미지 | 서버별 Dockerfile, 빌드 시 `application-secret.yml`이 이미지에 포함 | 공유 Dockerfile 1개, 비밀값은 k8s Secret으로 마운트 | 이미지에 접근할 수 있으면 비밀값도 꺼낼 수 있었다 |
+| CI | 모듈별 workflow 4개 + AWS 배포, GitHub Secret 필요 | 단일 `./gradlew build`, 테스트는 더미 값 | 포크한 저장소에 Secret이 없어 CI가 항상 실패. 테스트가 실제 키를 알 이유가 없었다 |
 
 ## 6. 트러블슈팅
 
@@ -90,6 +92,16 @@ docker compose up -d                 # PostgreSQL 5432, Redis 6379, Prometheus 9
 
 각 서버의 `application-secret.yml`(gitignore)에 JWT 비밀키, DB 계정, 구글 OIDC 클라이언트, 토스 시크릿 키가 필요하다.
 
+로컬 쿠버네티스(Docker Desktop)에 띄우려면:
+
+```bash
+./scripts/k8s-up.sh --build          # 이미지 3개 빌드 → Secret 생성 → PostgreSQL·Redis·Prometheus → 서버 순서로 배포
+./scripts/k8s-up.sh                  # 이미지 변경 없이 매니페스트만 반영 (반복 실행 가능)
+./scripts/k8s-down.sh                # 네임스페이스 삭제 (DB 데이터 포함)
+```
+
+Docker Compose 인프라와 포트가 겹치지는 않지만 메모리를 함께 쓰므로 `docker compose stop` 후 실행하는 것을 권장한다.
+
 ## 8. 기술 스택
 
 | 분류 | 사용 기술 |
@@ -99,7 +111,7 @@ docker compose up -d                 # PostgreSQL 5432, Redis 6379, Prometheus 9
 | 모니터링 | Micrometer, Prometheus |
 | 결제 | 토스페이먼츠 |
 | 테스트 | JUnit 5, Mockito, Testcontainers, k6 |
-| 인프라 | Docker Compose, Kubernetes (HPA), GitHub Actions |
+| 인프라 | Docker Compose, Kubernetes (Docker Desktop), GitHub Actions, Claude Code PR 리뷰 |
 
 ## 문서
 

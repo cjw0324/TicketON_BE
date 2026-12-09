@@ -1,4 +1,7 @@
 server:
+  tomcat:
+    # 리다이렉트 Location을 상대 경로로 보낸다. 프록시(Vite, Gateway) 뒤에서 백엔드 주소(localhost:9000)가 노출되지 않도록
+    use-relative-redirects: true
   port: 9000
   servlet:
     encoding:

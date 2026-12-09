@@ -4,7 +4,10 @@ metadata:
   name: main-server
   namespace: ticketone
 spec:
+  # 단일 파드 고정: 업로드 이미지(RWO 볼륨), 알림 SSE 연결(메모리), @Scheduled 작업이 파드마다 따로 돈다
   replicas: 1
+  strategy:
+    type: Recreate                     # RWO 볼륨을 새 파드와 옛 파드가 동시에 붙잡지 않도록
   selector:
     matchLabels:
       app: main-server
@@ -13,26 +16,47 @@ spec:
       labels:
         app: main-server
     spec:
+      securityContext:
+        fsGroup: 10001                 # 이미지가 uid 10001로 실행되므로 업로드 볼륨에 쓰기 권한 부여
       containers:
       - name: main-server
         image: main-server:local
-        imagePullPolicy: Never        # 로컬 이미지 사용 (레지스트리 pull 안 함)
+        imagePullPolicy: Never         # 로컬 이미지 사용 (레지스트리 pull 안 함)
         ports:
         - containerPort: 9000
         env:
         - name: SPRING_DATA_REDIS_HOST
-          value: redis-master          # K8s 내 Redis 서비스명
+          value: redis
         - name: SPRING_DATASOURCE_URL
-          value: jdbc:postgresql://postgres:5432/ticketone  # K8s 내 PostgreSQL 서비스명
+          value: jdbc:postgresql://postgres:5432/ticketone
         - name: SPRING_JPA_HIBERNATE_DDL_AUTO
-          value: update                # 최초 실행 시 테이블 자동 생성
+          value: update                # 최초 실행 시 테이블 생성 (prod 프로필 기본값은 validate)
         - name: STORAGE_LOCAL_DIR
-          value: /app/uploads          # 업로드 이미지 저장 경로 (PVC)
+          value: /app/uploads
         - name: STORAGE_PUBLIC_BASE_URL
-          value: http://localhost      # 브라우저가 접근하는 Ingress 주소
+          value: https://localhost:3001  # 업로드 이미지 URL 앞부분. 지금은 프론트(Vite 프록시) 경유, Gateway 도입 시 변경
+        - name: FRONTEND_URL
+          value: https://localhost:3001
+        - name: COOKIE_DOMAIN
+          value: localhost             # prod 프로필의 운영 도메인을 로컬 값으로 덮어쓴다
+        readinessProbe:
+          httpGet:
+            path: /actuator/health/readiness
+            port: 9000
+          initialDelaySeconds: 15
+          periodSeconds: 5
+        livenessProbe:
+          httpGet:
+            path: /actuator/health/liveness
+            port: 9000
+          initialDelaySeconds: 60
+          periodSeconds: 10
         volumeMounts:
         - name: uploads
           mountPath: /app/uploads
+        - name: secret
+          mountPath: /app/config       # Spring Boot 기본 설정 위치(./config) → application-secret.yml 자동 로드
+          readOnly: true
         resources:
           requests:
             cpu: 200m
@@ -44,6 +68,9 @@ spec:
       - name: uploads
         persistentVolumeClaim:
           claimName: main-server-uploads
+      - name: secret
+        secret:
+          secretName: main-server-secret   # scripts/k8s-up.sh가 로컬 application-secret.yml로 생성
 ---
 # 업로드 이미지 저장소. ReadWriteOnce라 main-server를 여러 대로 늘리려면 공유 스토리지(RWX)나 오브젝트 스토리지가 필요하다.
 apiVersion: v1
