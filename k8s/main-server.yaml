@@ -51,11 +51,15 @@ spec:
             path: /actuator/health/readiness
             port: 9000
           periodSeconds: 5
+          timeoutSeconds: 3
+        # 바쁜 것과 멈춘 것을 구분한다. 기본값(timeout 1초 × 3회)은 과부하 순간에 재시작을 일으킨다
         livenessProbe:
           httpGet:
             path: /actuator/health/liveness
             port: 9000
           periodSeconds: 10
+          timeoutSeconds: 5
+          failureThreshold: 6
         volumeMounts:
         - name: uploads
           mountPath: /app/uploads

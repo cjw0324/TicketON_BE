@@ -162,6 +162,8 @@ S3를 쓰지 않고 main-server 디스크에 저장한다.
   - 종료 순서: preStop 10초(엔드포인트에서 빠지는 시간) → SIGTERM → graceful shutdown 최대 20초. `terminationGracePeriodSeconds: 40`은 이 합보다 커야 한다
   - startupProbe가 기동 완료 전까지 liveness/readiness를 미룬다 (main-server도 동일, 첫 기동의 테이블 생성 대비)
   - PDB `minAvailable: 1`
+  - 헬스 체크는 관리 포트 9091(`management.server.port`)로 분리했다. 같은 포트면 과부하 때 probe가 사용자 요청 뒤에 줄 서서 liveness 실패 → 연쇄 재시작이 난다. liveness는 5초 × 6회로 느슨하게 둔다 (`트러블슈팅_k8s_자동확장.md`)
+  - 파드 1개(CPU 1코어) 한계: 동시 대기자 약 1,700명 (폴링 초당 850건, p95 500ms 기준)
 - `k8s/ingress.yaml`은 아직 `k8s-up.sh`가 적용하지 않는다 (Gateway API 전환은 다음 단계)
 
 ## 문서

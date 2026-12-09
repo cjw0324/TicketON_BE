@@ -21,6 +21,8 @@ spec:
         imagePullPolicy: Never
         ports:
         - containerPort: 9001
+        - containerPort: 9091      # actuator (probe 전용, Service에는 노출하지 않음)
+          name: management
         env:
         - name: POD_NAME
           valueFrom:
@@ -41,21 +43,25 @@ spec:
         startupProbe:
           httpGet:
             path: /actuator/health/liveness
-            port: 9001
+            port: management
           periodSeconds: 2
           failureThreshold: 60
         readinessProbe:
           httpGet:
             path: /actuator/health/readiness
-            port: 9001
+            port: management
           periodSeconds: 5
-          failureThreshold: 3      # 3회 실패 시 Service 엔드포인트에서 제외
+          timeoutSeconds: 3
+          failureThreshold: 3      # 15초 이상 응답이 없으면 Service 엔드포인트에서 제외
+        # liveness는 "멈춰서 회복 불가능한 상태"만 잡는다. 바쁜 것은 HPA가 파드를 늘려 해결한다.
+        # 기본값(timeout 1초 × 3회)은 과부하로 느려진 파드를 죽였고, 재시작 동안 처리량이 0이 되어 더 밀리는 연쇄 재시작이 났다
         livenessProbe:
           httpGet:
             path: /actuator/health/liveness
-            port: 9001
+            port: management
           periodSeconds: 10
-          failureThreshold: 3
+          timeoutSeconds: 5
+          failureThreshold: 6      # 약 1분 동안 응답이 없을 때만 재시작
         lifecycle:
           # 종료가 시작돼도 엔드포인트 목록에서 빠지는 데 몇 초가 걸린다. 그동안 들어오는 요청을 받기 위해 SIGTERM 전에 대기
           preStop:

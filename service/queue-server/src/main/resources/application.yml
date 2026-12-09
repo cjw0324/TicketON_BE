@@ -57,6 +57,10 @@ cors:
     - http://login.aleph.kr
 
 management:
+  server:
+    # 헬스 체크를 요청 처리와 다른 포트(별도 커넥터·스레드)로 분리한다.
+    # 과부하로 요청 스레드가 모두 차 있어도 k8s probe가 그 뒤에 줄 서지 않게 하기 위함 (Service는 9001만 노출)
+    port: 9091
   endpoints:
     web:
       exposure:
