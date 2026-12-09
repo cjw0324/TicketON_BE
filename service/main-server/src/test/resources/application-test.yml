@@ -28,3 +28,7 @@ logging:
   level:
     org.hibernate.SQL: DEBUG
     org.hibernate.type.descriptor.sql.BasicBinder: TRACE
+
+# 테스트 전용 더미 키 (HS256 최소 32바이트). 실제 키는 application-secret.yml에만 있고 CI는 이 값으로 동작
+jwt:
+  secret: test-only-dummy-jwt-secret-not-used-in-production-0123456789

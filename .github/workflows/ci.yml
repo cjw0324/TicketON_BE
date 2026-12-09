@@ -1,0 +1,42 @@
+name: CI
+
+# 모든 모듈을 한 번에 빌드·테스트한다. user, common 모듈을 main/queue-server가 함께 쓰므로 모듈별로 나누지 않는다
+# 테스트는 application-test.yml의 더미 값으로 돌기 때문에 GitHub Secret이 필요 없다
+on:
+  pull_request:
+    branches: [develop, main]
+  push:
+    branches: [develop, main]
+  workflow_dispatch:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          java-version: '21'
+          distribution: 'temurin'
+
+      - uses: gradle/actions/setup-gradle@v4
+
+      # 통합 테스트는 Testcontainers(PostgreSQL, Redis)를 쓴다. 러너에 Docker가 기본 설치되어 있다
+      - name: Build and test
+        run: ./gradlew build --continue
+
+      - name: Upload test reports
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: test-reports
+          path: service/*/build/reports/tests/
+          retention-days: 7
