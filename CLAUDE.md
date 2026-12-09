@@ -156,6 +156,7 @@ S3를 쓰지 않고 main-server 디스크에 저장한다.
 - 실행 프로필은 `prod`. 서비스 주소(`redis`, `postgres`, `main-server`)와 쿠키 도메인 등은 매니페스트의 환경 변수로 덮어쓴다
 - `k8s-up.sh`는 반복 실행해도 된다. `--build`를 주면 이미지를 다시 만들고 파드를 재시작한다. `k8s-down.sh`는 네임스페이스째 지운다 (DB 데이터 포함)
 - main-server, message-dispatcher는 replicas 1 + `Recreate`. 늘릴 수 있는 것은 queue-server뿐이다
+- Redis는 볼륨 없이 뜬다. Redis 파드가 재시작되면 대기열과 입장 토큰이 사라지고, `ENTRY_QUEUE_COUNT`는 다음 대기열 등록 때 queue-server가 main-server의 **전체 좌석 수**로 다시 채운다 (이미 팔린 좌석을 빼지 않아 슬롯이 실제보다 많아질 수 있다)
 - `k8s/hpa.yaml`, `k8s/ingress.yaml`은 아직 `k8s-up.sh`가 적용하지 않는다 (HPA와 Gateway 전환은 다음 단계)
 
 ## 문서
