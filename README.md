@@ -11,20 +11,9 @@
 
 ## 2. 시스템 구성
 
-```
-                       ┌──────────── queue-server (:9001, 수평 확장) ─────────────┐
-브라우저 ── 2초 폴링 ──▶│ 등록: ZADD NX WAITING:{id}                                │
-                       │ 폴링: ENTRY_TOKEN 확인 → 순번 응답 → heartbeat 갱신         │
-                       └──────────────────────────┬──────────────────────────────┘
-                                                  │
-                                               Redis ◀──── message-dispatcher (:9002, 단일)
-                                                  │          매 1초: 토큰 만료 → 부하 단계 판정
-                                                  │          → 단계별 인원만큼 ZSet → ENTRY_TOKEN
-                                                  │                    │
-브라우저 ── 좌석·결제 ──▶ main-server (:9000) ──────┘          Prometheus (:9090)
-                         ENTRY_TOKEN 검증                    ◀── main-server 지표 5초 수집
-                         PostgreSQL, 토스페이먼츠
-```
+<img width="1501" height="840" alt="system_architecture" src="https://github.com/user-attachments/assets/1afda49e-7538-4724-85fb-fb8ac0154d91" />
+
+<img width="1086" height="500" alt="flow" src="https://github.com/user-attachments/assets/8f128624-22d8-4bcc-983b-6862638ce7ca" />
 
 | 모듈 | 역할 |
 |---|---|
