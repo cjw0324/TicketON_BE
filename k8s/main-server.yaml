@@ -39,17 +39,22 @@ spec:
           value: https://localhost:3001
         - name: COOKIE_DOMAIN
           value: localhost             # prod 프로필의 운영 도메인을 로컬 값으로 덮어쓴다
+        # 첫 기동은 ddl-auto: update로 테이블을 만들어 느리다. 최대 3분까지 기다린 뒤 liveness를 시작한다
+        startupProbe:
+          httpGet:
+            path: /actuator/health/liveness
+            port: 9000
+          periodSeconds: 3
+          failureThreshold: 60
         readinessProbe:
           httpGet:
             path: /actuator/health/readiness
             port: 9000
-          initialDelaySeconds: 15
           periodSeconds: 5
         livenessProbe:
           httpGet:
             path: /actuator/health/liveness
             port: 9000
-          initialDelaySeconds: 60
           periodSeconds: 10
         volumeMounts:
         - name: uploads

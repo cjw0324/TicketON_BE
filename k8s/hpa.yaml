@@ -1,14 +1,16 @@
+# queue-server만 자동 확장한다. 상태가 Redis에만 있어 파드 수를 바꿔도 대기 순번이 유지된다
+# 전제: metrics-server (scripts/k8s-up.sh가 설치)
 apiVersion: autoscaling/v2
 kind: HorizontalPodAutoscaler
 metadata:
-  name: queue-server-hpa
+  name: queue-server
   namespace: ticketone
 spec:
   scaleTargetRef:
     apiVersion: apps/v1
     kind: Deployment
     name: queue-server
-  minReplicas: 1
+  minReplicas: 2                       # 1개면 그 파드의 재시작·배포 동안 대기열 전체가 멈춘다
   maxReplicas: 5
   metrics:
   - type: Resource
@@ -16,4 +18,17 @@ spec:
       name: cpu
       target:
         type: Utilization
-        averageUtilization: 50         # CPU 50% 초과 시 scale out (requests=100m 기준 → 50m 이상)
+        averageUtilization: 60         # requests.cpu(250m) 대비 평균 60% = 150m
+  behavior:
+    scaleUp:
+      stabilizationWindowSeconds: 0    # 예매 오픈 순간에 몰리므로 바로 늘린다
+      policies:
+      - type: Pods
+        value: 2                       # 15초마다 최대 2개씩
+        periodSeconds: 15
+    scaleDown:
+      stabilizationWindowSeconds: 300  # 최근 5분 중 가장 높았던 권장값 기준으로만 줄인다 (늘었다 줄었다 반복 방지)
+      policies:
+      - type: Pods
+        value: 1                       # 1분에 1개씩
+        periodSeconds: 60
