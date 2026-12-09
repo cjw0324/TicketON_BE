@@ -27,23 +27,11 @@
 
 ## 2. 시스템 구조
 
-```
-                    ┌──────────────────── Kubernetes (namespace: ticketone) ────────────────────┐
-                    │                                                                           │
- 브라우저            │  queue-server ×2~5 (HPA)              message-dispatcher ×1                │
-  ── 대기 폴링 ──────▶│  등록: ZADD NX WAITING:{id}           매 1초                                │
-     (2초 주기)      │  폴링: 입장 여부 → 순번 → heartbeat    1. 만료된 입장 토큰 회수               │
-                    │          │                            2. 부하 단계 판정 ◀──── Prometheus     │
-                    │          ▼                            3. 상위 N명 승격          (5초 수집)    │
-                    │        Redis ◀────────────────────────────┘                        ▲         │
-                    │          ▲ ENTRY_TOKEN 확인                                         │         │
-  ── 좌석·결제 ──────▶│  main-server ×1 ──── PostgreSQL                                     │         │
-                    │  좌석 락, 결제, 티켓, 알림, 관리자 화면 ──────── 지표 노출 ─────────────┘         │
-                    │          │                                                                │
-                    └──────────┼────────────────────────────────────────────────────────────────┘
-                               ▼
-                         토스페이먼츠 (승인 / Webhook)
-```
+
+<img width="1501" height="840" alt="system_architecture" src="https://github.com/user-attachments/assets/1afda49e-7538-4724-85fb-fb8ac0154d91" />
+
+<img width="1086" height="500" alt="flow" src="https://github.com/user-attachments/assets/8f128624-22d8-4bcc-983b-6862638ce7ca" />
+
 
 | 모듈 | 역할 |
 |---|---|
