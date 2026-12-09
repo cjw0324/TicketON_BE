@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# 로컬 k8s(Docker Desktop)에 전체 스택을 띄운다. 다시 실행하면 바뀐 부분만 반영된다.
+# 로컬 k8s(Docker Desktop, Kubernetes 1.30 이상: preStop sleep 사용)에 전체 스택을 띄운다. 다시 실행하면 바뀐 부분만 반영된다.
 #   ./scripts/k8s-up.sh            # 이미지가 이미 있으면 그대로 배포
 #   ./scripts/k8s-up.sh --build    # 이미지를 새로 빌드한 뒤 배포
 set -euo pipefail
@@ -18,6 +18,7 @@ if ! kubectl -n kube-system get deploy metrics-server >/dev/null 2>&1; then
   kubectl apply -f "$METRICS_SERVER" >/dev/null
   kubectl -n kube-system patch deploy metrics-server --type=json \
     -p '[{"op":"add","path":"/spec/template/spec/containers/0/args/-","value":"--kubelet-insecure-tls"}]'
+  kubectl -n kube-system rollout status deploy/metrics-server --timeout=120s
 fi
 
 # 비밀값은 이미지에 넣지 않고, 로컬 application-secret.yml을 Secret으로 만들어 /app/config에 마운트한다
